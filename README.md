@@ -70,9 +70,12 @@ FASE 2: Memory Management & Data Structures           [~1 minggu]
   |__ malloc/free, smart pointers, data structures
   |__ [OUTPUT: Dataset loader dari CSV]
   |
-FASE 3: Matematika ML di C/C++                        [~2 minggu]
+FASE 3: Matematika ML di C/C++                        [~3 minggu]
   |__ Linear algebra, statistics, calculus numerik
-  |__ [OUTPUT: Linear algebra library sendiri]
+  |__ Probability theory, Bayes, MLE/MAP
+  |__ Optimization theory, convergence, Adam
+  |__ Information theory: entropy, KL divergence
+  |__ [OUTPUT: Linear algebra library + math foundations]
   |
 FASE 4: ML dari Nol di C                              [~3 minggu]
   |__ Linear regression, logistic, KNN, decision tree
@@ -139,8 +142,13 @@ Setelah selesai, kamu bisa:
 - Implement descriptive statistics: mean, variance, std, correlation
 - Numerical differentiation dan integration
 - Memahami mengapa loop order (ijk vs ikj) mempengaruhi kecepatan 2-5x
+- Memahami Bayes theorem, MLE vs MAP, dan implement Naive Bayes classifier
+- Memahami convexity, convergence guarantees, dan saddle points
+- Implement Adam optimizer dan learning rate scheduling dari nol
+- Memahami entropy, cross-entropy, KL divergence, dan mutual information
+- Menghubungkan loss function (MSE, CE) dengan interpretasi probabilistik
 
-> Milestone: kamu bisa jelaskan "apa yang terjadi di balik `numpy.dot(A, B)`" — dan ini sering ditanyakan di interview ML Engineer.
+> Milestone: kamu bisa jelaskan "apa yang terjadi di balik `numpy.dot(A, B)`" dan "mengapa kita pakai cross-entropy loss" — keduanya sering ditanyakan di interview ML Engineer.
 
 **Fase 4 — ML dari Nol di C**
 Setelah selesai, kamu bisa:
@@ -264,12 +272,12 @@ valgrind --leak-check=full ./program
 ## Estimasi Waktu
 
 ```
-Total: ~4-5 bulan (part-time, 1-2 jam/hari)
+Total: ~5-6 bulan (part-time, 1-2 jam/hari)
 
 Fase 0: Setup               ~1 hari
 Fase 1: Fondasi C/C++       ~1 minggu
 Fase 2: Memory & Data       ~1 minggu
-Fase 3: Matematika ML       ~2 minggu
+Fase 3: Matematika ML       ~3 minggu
 Fase 4: ML dari Nol         ~3 minggu
 Fase 5: Optimasi            ~2 minggu
 Fase 6: Deep Learning       ~3 minggu

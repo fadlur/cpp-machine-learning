@@ -3,17 +3,41 @@
  * FASE 4 — MODUL 2: LOGISTIC REGRESSION & CLASSIFICATION
  * =============================================================================
  *
- * Dari regresi (predict angka) ke klasifikasi (predict kategori).
+ * 🎯 TUJUAN: Dari regresi (predict angka) ke klasifikasi (predict kategori).
+ *            Logistic Regression = Linear model + sigmoid + cross-entropy loss.
  *
- * Logistic Regression = Linear model + sigmoid + cross-entropy loss
+ * 📋 DAFTAR ISI:
+ *   Bagian 1: Binary Classification Dataset ........... [~baris 70]
+ *   Bagian 2: Logistic Regression Model ............... [~baris 140]
+ *   Bagian 3: Classification Metrics .................. [~baris 220]
+ *   Bagian 4: Full Pipeline ........................... [~baris 280]
+ *   Exercise & Challenge .............................. [~baris 380]
  *
- * Ini adalah building block untuk:
- * - Binary classification (spam/not spam, fraud/normal)
- * - Multi-class classification (via softmax generalization)
- * - Neural network output layer
+ * ⏱️  ESTIMASI WAKTU: 60–90 menit
+ *
+ * 🧠 ANALOGI UTAMA:
+ *   - Logistic regression = "menggambar garis pemisah di antara dua kelompok"
+ *   - Sigmoid = "mengubah skor menjadi probabilitas (0-1)"
+ *   - Cross-entropy = "penalti untuk prediksi yang salah"
+ *   - Threshold 0.5 = "batas keputusan: di atas = kelas 1, di bawah = kelas 0"
+ *
+ *   Analogi Teknik Elektro:
+ *   - Sigmoid = transfer function dari op-amp (S-curve)
+ *   - Threshold = komparator (high/low)
+ *   - Classification = fault detection system
+ *
+ * 💡 KENAPA PENTING?
+ *   Ini building block untuk:
+ *   - Binary classification (spam/not spam, fraud/normal)
+ *   - Multi-class classification (via softmax)
+ *   - Neural network output layer
  *
  * COMPILE:
- * gcc -Wall -Wextra -std=c11 -O2 -o logreg 02_logistic_regression.c -lm
+ *   gcc -Wall -Wextra -std=c11 -O2 -o logreg 02_logistic_regression.c -lm
+ *   ./logreg
+ *
+ * CHECK MEMORY:
+ *   valgrind --leak-check=full ./logreg
  *
  * =============================================================================
  */
@@ -50,7 +74,6 @@ static inline void mat_set(Mat *m, int i, int j, double v) {
 
 /* Sigmoid function - the heart of logistic regression */
 double sigmoid(double z) {
-    /* Numerically stable version */
     if (z >= 0) {
         return 1.0 / (1.0 + exp(-z));
     } else {
@@ -60,11 +83,16 @@ double sigmoid(double z) {
 }
 
 /* =========================================================================
- * BAGIAN 1: Binary Classification Dataset
+ * [Bagian 1 dari 4] BINARY CLASSIFICATION DATASET
  * =========================================================================
- * Simulasi: Deteksi fault pada motor listrik
- * Features: vibration, temperature, current, noise_level
- * Label: 0 = normal, 1 = fault
+ *
+ * 🔄 SIMULASI: Deteksi fault pada motor listrik
+ *   Features: vibration, temperature, current, noise_level
+ *   Label: 0 = normal, 1 = fault
+ *
+ *   Analogi: Kamu adalah teknisi pemeliharaan motor.
+ *   Normal = suhu 40-60C, getaran rendah.
+ *   Fault = suhu tinggi, getaran tinggi, arus tidak stabil.
  */
 
 typedef struct {
@@ -86,17 +114,17 @@ ClassificationDataset generate_fault_data(int n_samples) {
 
         if (i < n_samples / 2) {
             /* Normal operation */
-            vibration   = 1.0 + ((double)rand() / RAND_MAX) * 2.0;    /* 1-3 */
-            temperature = 40.0 + ((double)rand() / RAND_MAX) * 20.0;  /* 40-60 */
-            current     = 8.0 + ((double)rand() / RAND_MAX) * 4.0;    /* 8-12 */
-            noise       = 50.0 + ((double)rand() / RAND_MAX) * 10.0;  /* 50-60 dB */
+            vibration   = 1.0 + ((double)rand() / RAND_MAX) * 2.0;
+            temperature = 40.0 + ((double)rand() / RAND_MAX) * 20.0;
+            current     = 8.0 + ((double)rand() / RAND_MAX) * 4.0;
+            noise       = 50.0 + ((double)rand() / RAND_MAX) * 10.0;
             ds.y[i] = 0;
         } else {
             /* Fault condition */
-            vibration   = 3.0 + ((double)rand() / RAND_MAX) * 5.0;    /* 3-8 */
-            temperature = 55.0 + ((double)rand() / RAND_MAX) * 30.0;  /* 55-85 */
-            current     = 10.0 + ((double)rand() / RAND_MAX) * 10.0;  /* 10-20 */
-            noise       = 58.0 + ((double)rand() / RAND_MAX) * 20.0;  /* 58-78 dB */
+            vibration   = 3.0 + ((double)rand() / RAND_MAX) * 5.0;
+            temperature = 55.0 + ((double)rand() / RAND_MAX) * 30.0;
+            current     = 10.0 + ((double)rand() / RAND_MAX) * 10.0;
+            noise       = 58.0 + ((double)rand() / RAND_MAX) * 20.0;
             ds.y[i] = 1;
         }
 
@@ -115,16 +143,21 @@ void cls_dataset_free(ClassificationDataset *ds) {
 }
 
 /* =========================================================================
- * BAGIAN 2: Logistic Regression Model
+ * [Bagian 2 dari 4] LOGISTIC REGRESSION MODEL
  * =========================================================================
- * P(y=1|x) = sigmoid(w^T x + b)
  *
- * Loss (Binary Cross-Entropy):
- * L = -(1/n) * sum(y*log(p) + (1-y)*log(1-p))
+ * 🔄 MODEL:
+ *   P(y=1|x) = sigmoid(w^T x + b)
  *
- * Gradients:
- * dL/dw = (1/n) * X^T * (predictions - y)
- * dL/db = (1/n) * sum(predictions - y)
+ *   LOSS (Binary Cross-Entropy):
+ *     L = -(1/n) * Σ(y*log(p) + (1-y)*log(1-p))
+ *
+ *   GRADIENTS:
+ *     dL/dw = (1/n) * X^T * (predictions - y)
+ *     dL/db = (1/n) * Σ(predictions - y)
+ *
+ *   Analogi: Sigmoid = "mengubah skor linear menjadi probabilitas".
+ *   Seperti mengubah tegangan (-inf, +inf) menjadi level digital (0, 1).
  */
 
 typedef struct {
@@ -169,7 +202,6 @@ double bce_loss(const double *proba, const int *y, int n) {
     double loss = 0.0;
     for (int i = 0; i < n; i++) {
         double p = proba[i];
-        /* Clip to prevent log(0) */
         if (p < 1e-15) p = 1e-15;
         if (p > 1.0 - 1e-15) p = 1.0 - 1e-15;
         loss += -(y[i] * log(p) + (1 - y[i]) * log(1 - p));
@@ -231,8 +263,23 @@ void logreg_fit(LogisticRegression *lr, const Mat *X, const int *y,
 }
 
 /* =========================================================================
- * BAGIAN 3: Classification Metrics
+ * [Bagian 3 dari 4] CLASSIFICATION METRICS
  * =========================================================================
+ *
+ * 🔄 CONFUSION MATRIX:
+ *                 Predicted
+ *                 Neg    Pos
+ *   Actual Neg  [ TN     FP ]
+ *   Actual Pos  [ FN     TP ]
+ *
+ *   Accuracy  = (TP + TN) / total
+ *   Precision = TP / (TP + FP)  — dari yang diprediksi positif, berapa benar?
+ *   Recall    = TP / (TP + FN)  — dari yang sebenarnya positif, berapa terdeteksi?
+ *   F1        = 2 * P * R / (P + R)  — harmonic mean
+ *
+ *   Analogi: Precision = "dari alarm yang bunyi, berapa beneran fault?"
+ *            Recall    = "dari semua fault, berapa yang ke-deteksi?"
+ *            F1        = "balance antara precision dan recall"
  */
 
 typedef struct {
@@ -270,7 +317,7 @@ void print_confusion_matrix(const ClassificationMetrics *m) {
     printf("  Actual Pos  [ %4d   %4d ]\n", m->fn, m->tp);
 }
 
-void print_metrics(const ClassificationMetrics *m) {
+void print_classification_metrics(const ClassificationMetrics *m) {
     print_confusion_matrix(m);
     printf("\n");
     printf("  Accuracy:  %.4f\n", m->accuracy);
@@ -280,27 +327,37 @@ void print_metrics(const ClassificationMetrics *m) {
 }
 
 /* =========================================================================
- * MAIN
+ * [Bagian 4 dari 4] FULL PIPELINE
  * =========================================================================
  */
 
 int main(void) {
-    printf("============================================================\n");
-    printf("  FASE 4 - MODUL 2: Logistic Regression\n");
-    printf("  Use case: Motor Fault Detection\n");
-    printf("============================================================\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║                                                            ║\n");
+    printf("║     FASE 4 — MODUL 2: Logistic Regression                 ║\n");
+    printf("║     Use case: Motor Fault Detection                       ║\n");
+    printf("║                                                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     srand(42);
 
-    /* Generate data */
-    printf("=== Generating Motor Fault Detection Dataset ===\n");
-    ClassificationDataset full = generate_fault_data(300);
-    printf("Total samples: %d (150 normal, 150 fault)\n\n", full.n_samples);
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Generate data
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — Generate Motor Fault Detection Dataset:\n\n");
 
-    /* Shuffle */
+    ClassificationDataset full = generate_fault_data(300);
+    printf("  Total samples: %d (150 normal, 150 fault)\n\n", full.n_samples);
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Shuffle
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Shuffle data:\n\n");
+
     for (int i = full.n_samples - 1; i > 0; i--) {
         int j = rand() % (i + 1);
-        /* Swap row i and j */
         for (int f = 0; f < full.n_features; f++) {
             double tmp = mat_at(&full.X, i, f);
             mat_set(&full.X, i, f, mat_at(&full.X, j, f));
@@ -308,8 +365,14 @@ int main(void) {
         }
         int tmp_y = full.y[i]; full.y[i] = full.y[j]; full.y[j] = tmp_y;
     }
+    printf("  ✅ Data shuffled.\n\n");
 
-    /* Train/test split */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Train/test split
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 3 — Train/Test Split (80/20):\n\n");
+
     int n_train = 240, n_test = 60;
 
     Mat X_train = mat_create(n_train, full.n_features);
@@ -327,8 +390,14 @@ int main(void) {
             mat_set(&X_test, i, j, mat_at(&full.X, n_train + i, j));
         y_test[i] = full.y[n_train + i];
     }
+    printf("  Train: %d, Test: %d\n\n", n_train, n_test);
 
-    /* Normalize (fit on train) */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 4: Normalize (fit on train)
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 4 — Feature Normalization:\n\n");
+
     double mean[4] = {0}, std[4] = {0};
     for (int j = 0; j < 4; j++) {
         for (int i = 0; i < n_train; i++) mean[j] += mat_at(&X_train, i, j);
@@ -346,33 +415,74 @@ int main(void) {
         for (int i = 0; i < n_test; i++)
             mat_set(&X_test, i, j, (mat_at(&X_test, i, j) - mean[j]) / std[j]);
     }
+    printf("  ✅ Normalized (mean=0, std=1).\n\n");
 
-    /* Train */
-    printf("=== Training Logistic Regression ===\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 5: Train
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  STEP 5: Training Logistic Regression                    ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
+
     LogisticRegression model = logreg_create(full.n_features);
     logreg_fit(&model, &X_train, y_train, 0.1, 1000);
 
-    /* Evaluate on test set */
-    printf("\n=== Test Set Evaluation ===\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 6: Evaluate on test set
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("\n╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  STEP 6: Test Set Evaluation                             ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
+
     int *y_pred = (int *)malloc(n_test * sizeof(int));
     for (int i = 0; i < n_test; i++) {
         y_pred[i] = logreg_predict(&model, &X_test.data[i * X_test.cols]);
     }
 
     ClassificationMetrics metrics = compute_metrics(y_test, y_pred, n_test);
-    print_metrics(&metrics);
+    print_classification_metrics(&metrics);
 
-    /* Feature importance */
-    printf("\n=== Feature Importance ===\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 7: Feature importance
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("\n╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  STEP 7: Feature Importance                              ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
+
     const char *feature_names[] = {"vibration", "temperature", "current", "noise"};
+    printf("  %-12s %-12s %-12s\n", "Feature", "Weight", "|Weight|");
+    printf("  %-12s %-12s %-12s\n", "-------", "------", "--------");
     for (int j = 0; j < full.n_features; j++) {
-        printf("  %-12s: weight=% .4f (|w|=%.4f)\n",
+        printf("  %-12s % .4f      %.4f\n",
                feature_names[j], model.weights[j], fabs(model.weights[j]));
     }
-    printf("  bias: %.4f\n", model.bias);
+    printf("  %-12s % .4f\n", "bias", model.bias);
 
-    printf("\nInterpretasi: weight positif = meningkatkan P(fault)\n");
-    printf("Feature dengan |weight| terbesar = paling penting.\n");
+    printf("\n  💡 Interpretasi: weight positif = meningkatkan P(fault)\n");
+    printf("     Feature dengan |weight| terbesar = paling penting.\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Logistic regression = linear model + sigmoid.           │\n");
+    printf("│  • Output = probabilitas (0-1).                            │\n");
+    printf("│  • Loss = binary cross-entropy.                            │\n");
+    printf("│  • Threshold 0.5 = batas keputusan.                        │\n");
+    printf("│  • Precision vs Recall = trade-off yang perlu di-tune.     │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Lupa normalize → weights tidak converge.\n");
+    printf("   2. Threshold tetap 0.5 padahal cost FP dan FN berbeda.\n");
+    printf("   3. Imbalanced data → accuracy menipu, gunakan F1.\n");
+    printf("   4. Lupa clip probability → log(0) = -inf.\n\n");
 
     /* Cleanup */
     free(y_pred); free(y_train); free(y_test);
@@ -380,45 +490,76 @@ int main(void) {
     logreg_free(&model);
     cls_dataset_free(&full);
 
-    printf("\n============================================================\n");
-    printf("  MODUL 2 SELESAI\n");
-    printf("============================================================\n");
-    printf("Next: 03_knn_decision_tree.c\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  🎉 MODUL 2 SELESAI                                        ║\n");
+    printf("╠════════════════════════════════════════════════════════════╣\n");
+    printf("║  Next: 03_knn_decision_tree.c                              ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n");
 
     return 0;
 }
 
 /*
  * =============================================================================
- * EXERCISE
+ * 📝 EXERCISE
  * =============================================================================
  *
- * Exercise 1: Implement multi-class logistic regression (softmax regression)
- *             menggunakan softmax + cross-entropy loss. Test pada dataset
- *             dengan 3+ kelas (misal: normal, bearing fault, overheating,
- *             misalignment).
+ * ⭐ Exercise 1 — HARD:
+ *     Implement multi-class logistic regression (softmax regression)
+ *     menggunakan softmax + cross-entropy loss. Test pada dataset
+ *     dengan 3+ kelas (misal: normal, bearing fault, overheating, misalignment).
  *
- * Exercise 2: Implement ROC curve computation:
- *             - Variasikan threshold dari 0 ke 1
- *             - Hitung TPR dan FPR di setiap threshold
- *             - Hitung AUC (Area Under Curve) menggunakan trapezoid rule
+ *     💡 HINT:
+ *       - Output layer: K neurons (K = jumlah kelas).
+ *       - Softmax: p_i = exp(z_i) / Σ exp(z_j).
+ *       - Loss: CE = -Σ y_true_i * log(p_i).
+ *       - Gradient: dL/dz = p - y_true (sama seperti binary!).
+ *       - One-hot encoding untuk labels.
  *
- * Exercise 3: Implement stratified k-fold cross validation:
- *             - Pastikan setiap fold punya proporsi kelas yang sama
- *             - Report mean dan std dari accuracy/F1
+ * ⭐⭐ Exercise 2 — MEDIUM:
+ *     Implement ROC curve computation:
+ *       - Variasikan threshold dari 0 ke 1
+ *       - Hitung TPR dan FPR di setiap threshold
+ *       - Hitung AUC (Area Under Curve) menggunakan trapezoid rule
  *
- * Exercise 4: Tambahkan L2 regularization ke logistic regression.
- *             Plot accuracy vs lambda untuk melihat efek regularization.
+ *     💡 HINT:
+ *       - TPR = TP / (TP + FN), FPR = FP / (FP + TN).
+ *       - Sort predictions by probability.
+ *       - AUC = Σ (FPR_i - FPR_{i-1}) * (TPR_i + TPR_{i-1}) / 2.
+ *       - AUC = 1 → perfect, AUC = 0.5 → random.
+ *
+ * ⭐⭐ Exercise 3 — MEDIUM:
+ *     Implement stratified k-fold cross validation:
+ *       - Pastikan setiap fold punya proporsi kelas yang sama
+ *       - Report mean dan std dari accuracy/F1
+ *
+ *     💡 HINT:
+ *       - Stratified = preserve class distribution per fold.
+ *       - Sort by label, then distribute evenly.
+ *       - Gunakan 5-fold atau 10-fold.
+ *
+ * ⭐⭐⭐ Exercise 4 — HARD:
+ *     Tambahkan L2 regularization ke logistic regression.
+ *     Plot accuracy vs lambda untuk melihat efek regularization.
+ *
+ *     💡 HINT:
+ *       - Gradient weights += 2 * lambda * w.
+ *       - Lambda range: 0.001, 0.01, 0.1, 1.0, 10.0.
+ *       - Plot train vs test accuracy.
+ *       - Optimal lambda = test accuracy maximum.
  *
  * =============================================================================
- * CHALLENGE: Implement sebuah anomaly detection system:
- *            1. Train hanya pada data "normal" (unsupervised approach)
- *            2. Hitung distribusi (mean, covariance) dari normal data
- *            3. Klasifikasikan data baru sebagai anomali jika
- *               Mahalanobis distance > threshold
- *            4. Bandingkan hasilnya dengan supervised logistic regression
+ * 🏆 CHALLENGE (EXPERT):
+ *     Implement sebuah anomaly detection system:
+ *       1. Train hanya pada data 'normal' (unsupervised approach)
+ *       2. Hitung distribusi (mean, covariance) dari normal data
+ *       3. Klasifikasikan data baru sebagai anomali jika
+ *          Mahalanobis distance > threshold
+ *       4. Bandingkan hasilnya dengan supervised logistic regression
  *
- *            Ini sangat relevant untuk predictive maintenance
- *            di industri (background EE kamu).
+ *     💡 HINT:
+ *       - Mahalanobis distance = sqrt((x-mu)^T * Sigma^{-1} * (x-mu)).
+ *       - Threshold = percentile 95 dari distances pada training data.
+ *       - Relevant untuk predictive maintenance di industri.
  * =============================================================================
  */

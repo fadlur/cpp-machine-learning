@@ -3,24 +3,52 @@
  * FASE 3 — MODUL 3: TEORI PROBABILITAS UNTUK ML
  * =============================================================================
  *
- * Probabilitas adalah PONDASI dari machine learning.
- * Semua model ML pada dasarnya sedang memodelkan distribusi probabilitas.
+ * 🎯 TUJUAN: Memahami probabilitas sebagai fondasi ML —
+ *            semua model ML pada dasarnya memodelkan distribusi probabilitas.
  *
- * - Linear Regression:    P(y|x, w) = N(y; wx+b, sigma^2)
- * - Logistic Regression:  P(y=1|x) = sigmoid(wx+b)
- * - Neural Network:       P(y|x) ditangkap oleh output layer
- * - Naive Bayes:          P(y|x) = P(x|y) * P(y) / P(x)
- * - GAN:                  Generate samples dari P(data)
- * - VAE:                  Belajar distribusi latent P(z|x)
+ * 📋 DAFTAR ISI:
+ *   Bagian 1: Aturan Dasar Probabilitas ............... [~baris 70]
+ *   Bagian 2: MLE vs MAP Estimation ................... [~baris 180]
+ *   Bagian 3: Naive Bayes Classifier .................. [~baris 320]
+ *   Bagian 4: Independence & Mutual Information ....... [~baris 460]
+ *   Bagian 5: Sampling & Monte Carlo .................. [~baris 540]
+ *   Bagian 6: MLE = Loss Functions .................... [~baris 640]
+ *   Exercise & Challenge .............................. [~baris 750]
  *
- * Analogi Teknik Elektro:
- * - Noise analysis = distribusi probabilitas
- * - Signal detection = hypothesis testing
- * - Kalman filter = Bayesian estimation
- * - BER (Bit Error Rate) = conditional probability
+ * ⏱️  ESTIMASI WAKTU: 90–120 menit
+ *
+ * 🧠 ANALOGI UTAMA:
+ *   - Probabilitas      = "tingkat kepercayaan" (0 = mustahil, 1 = pasti)
+ *   - Prior             = asumsi awal sebelum melihat bukti
+ *   - Likelihood        = seberapa cocok bukti dengan hipotesis
+ *   - Posterior         = kepercayaan setelah melihat bukti
+ *   - Bayes theorem     = update kepercayaan secara rasional
+ *   - Monte Carlo       = "coba-coba" random untuk estimasi
+ *
+ *   Analogi Teknik Elektro:
+ *   - Noise analysis    = distribusi probabilitas
+ *   - Signal detection  = hypothesis testing
+ *   - Kalman filter     = Bayesian estimation
+ *   - BER               = conditional probability
+ *
+ *   Analogi Backend:
+ *   - A/B testing       = hypothesis testing dengan p-value
+ *   - Fraud detection   = P(fraud|transaction) via Bayes
+ *   - Recommendation    = P(click|user, item)
+ *
+ * 🎯 KENAPA PENTING UNTUK ML?
+ *   - Linear Regression:    P(y|x,w) = N(y; wx+b, σ²)
+ *   - Logistic Regression:  P(y=1|x) = sigmoid(wx+b)
+ *   - Naive Bayes:          P(y|x) ∝ P(x|y) * P(y)
+ *   - GAN:                  Generate samples dari P(data)
+ *   - VAE:                  Belajar distribusi latent P(z|x)
  *
  * COMPILE:
- * gcc -Wall -Wextra -std=c11 -O2 -o probability 03_probability_theory.c -lm
+ *   gcc -Wall -Wextra -std=c11 -O2 -o probability 03_probability_theory.c -lm
+ *   ./probability
+ *
+ * CHECK MEMORY:
+ *   valgrind --leak-check=full ./probability
  *
  * =============================================================================
  */
@@ -37,38 +65,39 @@
 #endif
 
 /* =========================================================================
- * BAGIAN 1: Aturan Dasar Probabilitas - Review & Intuisi
+ * [Bagian 1 dari 6] ATURAN DASAR PROBABILITAS
  * =========================================================================
  *
- * P(A)         = probability event A terjadi     [0, 1]
- * P(A, B)      = joint probability A DAN B       (intersection)
- * P(A|B)       = conditional probability A GIVEN B
- * P(A union B) = P(A) + P(B) - P(A,B)
+ * 🔄 ATURAN FUNDAMENTAL:
+ *   Product Rule:  P(A, B) = P(A|B) * P(B) = P(B|A) * P(A)
+ *   Sum Rule:      P(A) = Σ_B P(A, B) = Σ_B P(A|B) * P(B)
+ *   Bayes:         P(A|B) = P(B|A) * P(A) / P(B)
  *
- * Dua aturan yang HARUS hafal di luar kepala:
+ *   Analogi: Kamu adalah detektif.
+ *   - Prior P(A)       = "seberapa curiga kamu terhadap tersangka A sebelum bukti"
+ *   - Likelihood P(B|A)= "seberapa mungkin bukti B muncul kalau A bersalah"
+ *   - Posterior P(A|B) = "seberapa curiga kamu setelah melihat bukti B"
  *
- * Product Rule:  P(A, B) = P(A|B) * P(B) = P(B|A) * P(A)
- * Sum Rule:      P(A) = sum_B P(A, B) = sum_B P(A|B) * P(B)  (marginalization)
+ * 💡 CONTOH KLASIK (Medical Diagnosis):
+ *   Penyakit langka: P(disease) = 0.001
+ *   Test sensitivity: P(positive|disease) = 0.99
+ *   Test specificity: P(negative|healthy) = 0.95
+ *   Pertanyaan: P(disease|positive) = ?
  *
- * Dari product rule langsung keluar BAYES THEOREM:
- *   P(A|B) = P(B|A) * P(A) / P(B)
+ *   Kebanyakan orang tebak ~95%. Jawaban sebenarnya: ~1.9%!
+ *   Kenapa? Karena prior (penyakit langka) sangat mempengaruhi posterior.
  */
 
 void demo_probability_basics(void) {
-    printf("=== BAGIAN 1: Aturan Dasar Probabilitas ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 1 dari 6: Aturan Dasar Probabilitas              ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /*
-     * Contoh konkret: Medical diagnosis
-     *
-     * Penyakit langka: P(disease) = 0.001 (1 dari 1000 orang)
-     * Test sensitivity: P(positive|disease) = 0.99  (true positive rate)
-     * Test specificity: P(negative|healthy) = 0.95  (true negative rate)
-     *
-     * Pertanyaan: Kalau test positif, berapa probabilitas benar sakit?
-     * Ini = P(disease|positive)
-     *
-     * Kebanyakan orang tebak ~95%. Jawaban sebenarnya JAUH lebih rendah!
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Definisikan probabilitas
+     * ═══════════════════════════════════════════════════════════════════════
      */
+    printf("STEP 1 — Medical Diagnosis (Bayes Theorem in action):\n\n");
 
     double p_disease = 0.001;
     double p_healthy = 1.0 - p_disease;
@@ -76,42 +105,50 @@ void demo_probability_basics(void) {
     double p_neg_given_healthy = 0.95;   /* specificity */
     double p_pos_given_healthy = 1.0 - p_neg_given_healthy;  /* false positive */
 
-    /* Bayes theorem:
-     * P(disease|pos) = P(pos|disease) * P(disease) / P(pos)
-     *
-     * P(pos) = P(pos|disease)*P(disease) + P(pos|healthy)*P(healthy)
-     *        = marginalization over hidden variable
+    printf("  P(disease)              = %.4f  (prior)\n", p_disease);
+    printf("  P(positive|disease)     = %.4f  (sensitivity / true positive)\n", p_pos_given_disease);
+    printf("  P(negative|healthy)     = %.4f  (specificity / true negative)\n", p_neg_given_healthy);
+    printf("  P(positive|healthy)     = %.4f  (false positive rate)\n\n", p_pos_given_healthy);
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Apply Bayes theorem
+     * ═══════════════════════════════════════════════════════════════════════
+     *   P(disease|pos) = P(pos|disease) * P(disease) / P(pos)
+     *   P(pos) = P(pos|disease)*P(disease) + P(pos|healthy)*P(healthy)
      */
+    printf("STEP 2 — Apply Bayes Theorem:\n\n");
 
     double p_pos = p_pos_given_disease * p_disease +
                    p_pos_given_healthy * p_healthy;
 
     double p_disease_given_pos = p_pos_given_disease * p_disease / p_pos;
 
-    printf("Medical Diagnosis (Bayes Theorem in action):\n");
-    printf("  P(disease)              = %.4f  (prior)\n", p_disease);
-    printf("  P(positive|disease)     = %.4f  (sensitivity)\n", p_pos_given_disease);
-    printf("  P(negative|healthy)     = %.4f  (specificity)\n", p_neg_given_healthy);
-    printf("  P(positive|healthy)     = %.4f  (false positive rate)\n", p_pos_given_healthy);
-    printf("  P(positive)             = %.4f  (total positive rate)\n", p_pos);
-    printf("\n");
-    printf("  P(disease|positive)     = %.4f  (= %.1f%%)\n",
-           p_disease_given_pos, p_disease_given_pos * 100);
-    printf("\n");
-    printf("  Hanya ~%.0f%% orang yang test positif benar-benar sakit!\n",
-           p_disease_given_pos * 100);
-    printf("  Ini karena penyakit langka -> banyak false positive.\n");
-    printf("\n");
-    printf("  Lesson: PRIOR MATTERS. Di ML, prior = asumsi awal tentang model.\n");
-    printf("  Ini kenapa Bayesian thinking penting.\n\n");
+    printf("  P(positive) = P(pos|disease)*P(disease) + P(pos|healthy)*P(healthy)\n");
+    printf("              = %.4f * %.4f + %.4f * %.4f\n",
+           p_pos_given_disease, p_disease, p_pos_given_healthy, p_healthy);
+    printf("              = %.4f\n\n", p_pos);
 
-    /* Breakdown kenapa */
-    printf("  Breakdown (per 100,000 orang):\n");
+    printf("  P(disease|positive) = %.4f / %.4f\n",
+           p_pos_given_disease * p_disease, p_pos);
+    printf("                      = %.4f (= %.1f%%)\n\n",
+           p_disease_given_pos, p_disease_given_pos * 100);
+
+    printf("  ⚠️  Hanya ~%.0f%% orang yang test positif benar-benar sakit!\n",
+           p_disease_given_pos * 100);
+    printf("     Ini karena penyakit langka → banyak false positive.\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Breakdown per 100,000 orang
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 3 — Breakdown (per 100,000 orang):\n\n");
+
     int population = 100000;
     int sick = (int)(population * p_disease);
     int healthy = population - sick;
     int true_pos = (int)(sick * p_pos_given_disease);
     int false_pos = (int)(healthy * p_pos_given_healthy);
+
     printf("    Sakit:       %6d orang\n", sick);
     printf("    Sehat:       %6d orang\n", healthy);
     printf("    True +  :    %6d (sakit & test positif)\n", true_pos);
@@ -120,31 +157,46 @@ void demo_probability_basics(void) {
     printf("    P(sakit|+) = %d / %d = %.4f\n\n",
            true_pos, true_pos + false_pos,
            (double)true_pos / (true_pos + false_pos));
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 1
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Bayes: P(A|B) = P(B|A) * P(A) / P(B).                   │\n");
+    printf("│  • Prior MATTERS! Jangan ignore base rate.                 │\n");
+    printf("│  • P(pos) = marginalization: sum over hidden variables.    │\n");
+    printf("│  • Di ML: prior = asumsi awal tentang model/weights.       │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Ignore prior (base rate fallacy).\n");
+    printf("   2. Confuse P(A|B) dengan P(B|A).\n");
+    printf("   3. Lupa normalize dengan P(B) di denominator.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: P(disease|positive) harus ≈ 0.02 (bukan 0.95!).\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 2: Bayes Theorem sebagai Framework ML
+ * [Bagian 2 dari 6] MLE VS MAP ESTIMATION
  * =========================================================================
- *
  * BAYES THEOREM (versi ML):
- *
  *   P(model|data) = P(data|model) * P(model) / P(data)
  *   posterior     = likelihood    * prior     / evidence
  *
- * - Posterior:   apa yang kita percaya setelah lihat data
- * - Likelihood:  seberapa cocok data dengan model
- * - Prior:       apa yang kita percaya sebelum lihat data
- * - Evidence:    normalizing constant (sering di-abaikan)
+ * 🔄 PERBEDAAN MLE DAN MAP:
+ *   MLE: argmax P(data|model)  — hanya lihat data
+ *   MAP: argmax P(model|data)  — data + prior belief
  *
- * Dalam ML terminology:
- *   P(w|X,y) proportional_to  P(y|X,w) * P(w)
- *   posterior                  likelihood  prior
+ *   Analogi: MLE = detektif yang hanya percaya bukti.
+ *            MAP = detektif yang juga punya intuisi/pengalaman.
  *
- * MAP estimation: w* = argmax P(w|X,y) = argmax [log P(y|X,w) + log P(w)]
- * MLE estimation: w* = argmax P(y|X,w)  (ignore prior, assume uniform)
- *
- * Fun fact: L2 regularization = Gaussian prior pada weights!
- *           L1 regularization = Laplace prior pada weights!
+ * 💡 FUN FACT:
+ *   L2 regularization = Gaussian prior pada weights!
+ *   L1 regularization = Laplace prior pada weights!
  */
 
 /* Gaussian likelihood: P(data|mean, std) */
@@ -166,53 +218,52 @@ static double randn(void) {
 }
 
 void demo_mle_map(void) {
-    printf("=== BAGIAN 2: MLE vs MAP Estimation ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 2 dari 6: MLE vs MAP Estimation                  ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /*
-     * Problem: Estimasi mean dari data, tapi data sedikit.
-     * Data berasal dari N(5.0, 1.0), tapi kita hanya punya 3 sampel.
-     *
-     * MLE: pilih mean yang maximize likelihood (cuma lihat data)
-     * MAP: pilih mean yang maximize posterior (data + prior belief)
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Generate data (hanya 3 sampel!)
+     * ═══════════════════════════════════════════════════════════════════════
      */
+    printf("STEP 1 — Generate data (hanya 3 sampel):\n\n");
 
     srand(42);
     double true_mean = 5.0;
     double true_std = 1.0;
 
-    /* Generate hanya 3 data points */
     int n_data = 3;
     double data[3];
     for (int i = 0; i < n_data; i++) {
         data[i] = true_mean + true_std * randn();
     }
 
-    printf("True mean: %.2f, True std: %.2f\n", true_mean, true_std);
-    printf("Data (%d samples): [", n_data);
+    printf("  True mean: %.2f, True std: %.2f\n", true_mean, true_std);
+    printf("  Data (%d samples): [", n_data);
     for (int i = 0; i < n_data; i++) {
         printf("%.2f%s", data[i], i < n_data - 1 ? ", " : "");
     }
     printf("]\n\n");
 
-    /* === MLE: argmax P(data|mean) === */
-    /* Untuk Gaussian, MLE of mean = sample mean */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: MLE = sample mean
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — MLE (Maximum Likelihood Estimation):\n\n");
+
     double mle_mean = 0.0;
     for (int i = 0; i < n_data; i++) mle_mean += data[i];
     mle_mean /= n_data;
 
-    printf("--- MLE (Maximum Likelihood Estimation) ---\n");
-    printf("MLE mean = sample mean = %.4f\n", mle_mean);
-    printf("Dengan data sedikit, MLE bisa jauh dari truth.\n\n");
+    printf("  MLE mean = sample mean = %.4f\n", mle_mean);
+    printf("  ⚠️  Dengan data sedikit, MLE bisa jauh dari truth.\n\n");
 
-    /* === MAP: argmax P(data|mean) * P(mean) === */
-    /* Prior: kita percaya mean dekat 4.0 (dari domain knowledge)
-     * P(mean) = N(mean; prior_mean=4.0, prior_std=2.0)
-     *
-     * MAP solution (conjugate prior for Gaussian):
-     * posterior_mean = (prior_precision * prior_mean + n * data_precision * sample_mean)
-     *                / (prior_precision + n * data_precision)
-     * where precision = 1/variance
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: MAP = compromise antara prior dan data
+     * ═══════════════════════════════════════════════════════════════════════
      */
+    printf("STEP 3 — MAP (Maximum A Posteriori):\n\n");
+
     double prior_mean = 4.0;
     double prior_std = 2.0;
     double prior_precision = 1.0 / (prior_std * prior_std);
@@ -222,17 +273,22 @@ void demo_mle_map(void) {
                        n_data * data_precision * mle_mean) /
                       (prior_precision + n_data * data_precision);
 
-    printf("--- MAP (Maximum A Posteriori) ---\n");
-    printf("Prior: N(mean; %.1f, %.1f)  (belief: mean sekitar %.1f)\n",
+    printf("  Prior: N(mean; %.1f, %.1f)  (belief: mean sekitar %.1f)\n",
            prior_mean, prior_std, prior_mean);
-    printf("MAP mean = %.4f\n", map_mean);
-    printf("MAP = compromise antara prior (%.1f) dan data (%.4f).\n\n",
+    printf("  MAP mean = %.4f\n", map_mean);
+    printf("  ✅ MAP = compromise antara prior (%.1f) dan data (%.4f).\n\n",
            prior_mean, mle_mean);
 
-    /* === Grid search untuk visualisasi === */
-    printf("--- Log-posterior landscape ---\n");
-    printf("%-8s %-12s %-12s %-12s %-12s\n",
-           "mean", "log_lik", "log_prior", "log_post", "");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 4: Grid search untuk visualisasi posterior landscape
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 4 — Log-posterior landscape (grid search):\n\n");
+
+    printf("  %-8s %-12s %-12s %-12s\n",
+           "mean", "log_lik", "log_prior", "log_post");
+    printf("  %-8s %-12s %-12s %-12s\n",
+           "----", "-------", "---------", "--------");
 
     double best_mean = 0, best_post = -1e20;
     for (double m = 2.0; m <= 8.0; m += 0.5) {
@@ -246,7 +302,7 @@ void demo_mle_map(void) {
         if (bar_len < 0) bar_len = 0;
         if (bar_len > 40) bar_len = 40;
 
-        printf("%-8.1f %-12.2f %-12.2f %-12.2f ", m, log_lik, log_prior, log_post);
+        printf("  %-8.1f %-12.2f %-12.2f %-12.2f ", m, log_lik, log_prior, log_post);
         for (int b = 0; b < bar_len; b++) printf("#");
         printf("\n");
 
@@ -256,28 +312,51 @@ void demo_mle_map(void) {
         }
     }
 
-    printf("\nGrid search MAP mean = %.1f (analytical = %.4f)\n", best_mean, map_mean);
-    printf("\nKey insight:\n");
-    printf("  MLE = hanya maximize likelihood (bisa overfit dengan data sedikit)\n");
-    printf("  MAP = likelihood + prior (regularization!)\n");
-    printf("  Regularization di ML = memasukkan prior knowledge.\n");
-    printf("  L2 reg = Gaussian prior: 'weights harus kecil'\n");
-    printf("  L1 reg = Laplace prior: 'banyak weights harus 0' (sparsity)\n\n");
+    printf("\n  Grid search MAP mean = %.1f (analytical = %.4f)\n\n",
+           best_mean, map_mean);
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 2
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • MLE = maximize P(data|model) — hanya lihat data.        │\n");
+    printf("│  • MAP = maximize P(model|data) — data + prior.            │\n");
+    printf("│  • L2 regularization = Gaussian prior (weights kecil).     │\n");
+    printf("│  • L1 regularization = Laplace prior (weights sparse).     │\n");
+    printf("│  • Data sedikit → MAP lebih baik dari MLE.                 │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. MLE dengan data sedikit → overfit.\n");
+    printf("   2. Prior terlalu kuat → ignore data.\n");
+    printf("   3. Lupa log-likelihood untuk numerical stability.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: MAP mean harus di antara prior_mean dan mle_mean.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 3: Naive Bayes Classifier
+ * [Bagian 3 dari 6] NAIVE BAYES CLASSIFIER
  * =========================================================================
- * Contoh langsung dari Bayes theorem untuk classification.
+ * Naive Bayes = classifier berbasis Bayes theorem dengan asumsi independence.
  *
- * P(class|features) = P(features|class) * P(class) / P(features)
+ * 🔄 RUMUS:
+ *   P(class|features) = P(features|class) * P(class) / P(features)
  *
- * "Naive" assumption: features independent given class.
- * P(x1,x2,...,xn|class) = P(x1|class) * P(x2|class) * ... * P(xn|class)
+ *   "Naive" assumption: features independent given class.
+ *   P(x1,x2,...,xn|class) = P(x1|class) * P(x2|class) * ... * P(xn|class)
  *
- * Meskipun asumsi ini hampir tidak pernah benar,
- * Naive Bayes bekerja surprisingly well dalam praktek
- * (terutama untuk text classification/spam filtering).
+ *   Meskipun asumsi ini hampir tidak pernah benar,
+ *   Naive Bayes bekerja surprisingly well dalam praktek
+ *   (terutama untuk text classification/spam filtering).
+ *
+ *   Analogi: Kamu menebak bunga dari warna dan bentuk.
+ *   Naive Bayes asumsikan warna dan bentuk independent —
+ *   padahal mungkin bunga merah biasanya berbentuk tertentu.
+ *   Tapi tetap works karena cukup discriminative.
  */
 
 #define NB_MAX_CLASSES   3
@@ -363,14 +442,15 @@ int nb_predict(const NaiveBayes *nb, const double *x, double *log_probs) {
 }
 
 void demo_naive_bayes(void) {
-    printf("=== BAGIAN 3: Naive Bayes Classifier ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 3 dari 6: Naive Bayes Classifier                  ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /*
-     * Simple Iris-like dataset:
-     * Class 0 (setosa):     small flowers (petal ~1.5, sepal ~5.0)
-     * Class 1 (versicolor): medium flowers (petal ~4.0, sepal ~6.0)
-     * Class 2 (virginica):  large flowers (petal ~5.5, sepal ~6.5)
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Generate synthetic dataset (Iris-like)
+     * ═══════════════════════════════════════════════════════════════════════
      */
+    printf("STEP 1 — Generate synthetic dataset (Iris-like):\n\n");
 
     srand(42);
     int n_samples = 60;
@@ -394,13 +474,19 @@ void demo_naive_bayes(void) {
         }
     }
 
-    /* Train */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Train Naive Bayes
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Train Naive Bayes (fit mean & std per class):\n\n");
+
     NaiveBayes nb;
     nb_fit(&nb, X, y, n_samples, n_features, n_classes);
 
-    printf("Model parameters:\n");
     const char *class_names[] = {"setosa", "versicolor", "virginica"};
     const char *feat_names[] = {"sepal_len", "petal_len"};
+
+    printf("  Model parameters:\n");
     for (int c = 0; c < n_classes; c++) {
         printf("  %s (prior=%.2f): ", class_names[c], nb.class_prior[c]);
         for (int f = 0; f < n_features; f++) {
@@ -410,19 +496,31 @@ void demo_naive_bayes(void) {
         printf("\n");
     }
 
-    /* Accuracy on training data */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Evaluate accuracy
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("\nSTEP 3 — Evaluate accuracy on training data:\n\n");
+
     int correct = 0;
     for (int i = 0; i < n_samples; i++) {
         int pred = nb_predict(&nb, &X[i * n_features], NULL);
         if (pred == y[i]) correct++;
     }
-    printf("\nTraining accuracy: %.1f%% (%d/%d)\n\n", 100.0 * correct / n_samples,
-           correct, n_samples);
+    printf("  Training accuracy: %.1f%% (%d/%d)\n\n",
+           100.0 * correct / n_samples, correct, n_samples);
 
-    /* Test predictions */
-    printf("Test predictions:\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 4: Test predictions
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 4 — Test predictions:\n\n");
+
     double test_cases[][2] = {{5.0, 1.5}, {6.0, 4.0}, {6.5, 5.5}, {5.5, 3.0}};
     int n_tests = 4;
+
+    printf("  %-15s %-15s %-12s\n", "Input", "Predicted", "Probabilities");
+    printf("  %-15s %-15s %-12s\n", "-----", "---------", "-------------");
 
     for (int t = 0; t < n_tests; t++) {
         double log_probs[3];
@@ -441,31 +539,59 @@ void demo_naive_bayes(void) {
         }
         for (int c = 0; c < 3; c++) probs[c] /= sum_exp;
 
-        printf("  (%.1f, %.1f) -> %s (%.0f%% | %.0f%% | %.0f%%)\n",
+        printf("  (%.1f, %.1f)     %-15s %.0f%% | %.0f%% | %.0f%%\n",
                test_cases[t][0], test_cases[t][1],
                class_names[pred],
                probs[0]*100, probs[1]*100, probs[2]*100);
     }
 
-    printf("\nNaive Bayes strengths:\n");
-    printf("  - Sangat cepat (training = hitung mean/std per class)\n");
-    printf("  - Bekerja baik dengan data sedikit\n");
-    printf("  - Baseline yang bagus untuk text classification\n");
-    printf("  - Probabilistic output (bukan cuma label)\n\n");
+    printf("\n  💡 Naive Bayes strengths:\n");
+    printf("     - Sangat cepat (training = hitung mean/std per class)\n");
+    printf("     - Bekerja baik dengan data sedikit\n");
+    printf("     - Baseline yang bagus untuk text classification\n");
+    printf("     - Probabilistic output (bukan cuma label)\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 3
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Naive Bayes = Bayes theorem + independence assumption.  │\n");
+    printf("│  • Training = hitung mean, std, dan prior per class.       │\n");
+    printf("│  • Prediction = pilih class dengan posterior tertinggi.    │\n");
+    printf("│  • Work in log-space untuk numerical stability.            │\n");
+    printf("│  • Meski 'naive', sering bekerja surprisingly well.        │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. std = 0 → division by zero → add smoothing.\n");
+    printf("   2. Ignore prior → bias ke class dengan lebih banyak data.\n");
+    printf("   3. Lupa log-space → underflow saat multiply banyak prob.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Accuracy harus > 90%%.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 4: Conditional Probability & Independence
+ * [Bagian 4 dari 6] INDEPENDENCE & MUTUAL INFORMATION
  * =========================================================================
  * Memahami independence dan conditional independence penting karena:
- * - Menentukan arsitektur model (fitur mana independent?)
- * - Menentukan apakah Naive Bayes valid
- * - Graphical models (Bayesian Networks)
+ *   - Menentukan arsitektur model (fitur mana independent?)
+ *   - Menentukan apakah Naive Bayes valid
+ *   - Graphical models (Bayesian Networks)
+ *
+ * 🔄 MUTUAL INFORMATION:
+ *   I(X;Y) = Σ P(x,y) * log(P(x,y) / P(x)*P(y))
+ *   I(X;Y) = 0 jika X dan Y independent.
+ *   Semakin besar, semakin dependent.
+ *
+ *   Analogi: Mutual Information = "berapa banyak informasi X tentang Y".
+ *   Kalau I(X;Y) tinggi, mengetahui X membantu menebak Y.
  */
 
-/* Hitung mutual information: I(X;Y) = sum P(x,y) * log(P(x,y) / P(x)*P(y))
- * I(X;Y) = 0 jika X dan Y independent.
- * Semakin besar, semakin dependent. */
+/* Hitung mutual information */
 double mutual_information(const double *joint, const double *marginal_x,
                           const double *marginal_y, int nx, int ny) {
     double mi = 0.0;
@@ -483,47 +609,80 @@ double mutual_information(const double *joint, const double *marginal_x,
 }
 
 void demo_independence(void) {
-    printf("=== BAGIAN 4: Independence & Mutual Information ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 4: Independence & Mutual Information             ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* Contoh 1: Independent features (dice roll) */
-    printf("Contoh 1: Dua dadu (independent)\n");
-    double joint_indep[4] = {0.25, 0.25, 0.25, 0.25};  /* P(X,Y) = P(X)*P(Y) */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Contoh 1: Independent features (dice roll)
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("Contoh 1: Dua dadu (independent)\n\n");
+
+    double joint_indep[4] = {0.25, 0.25, 0.25, 0.25};
     double marginal[2] = {0.5, 0.5};
     double mi_indep = mutual_information(joint_indep, marginal, marginal, 2, 2);
-    printf("  I(X;Y) = %.6f (= 0 -> independent)\n\n", mi_indep);
+    printf("  Joint:  [0.25, 0.25, 0.25, 0.25]\n");
+    printf("  I(X;Y) = %.6f (= 0 → independent)\n\n", mi_indep);
 
-    /* Contoh 2: Dependent features */
-    printf("Contoh 2: Height & weight (dependent)\n");
-    double joint_dep[4] = {0.40, 0.10, 0.10, 0.40};  /* correlated */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Contoh 2: Dependent features
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("Contoh 2: Height & weight (dependent)\n\n");
+
+    double joint_dep[4] = {0.40, 0.10, 0.10, 0.40};
     double mi_dep = mutual_information(joint_dep, marginal, marginal, 2, 2);
-    printf("  I(X;Y) = %.6f (> 0 -> dependent)\n\n", mi_dep);
+    printf("  Joint:  [0.40, 0.10, 0.10, 0.40]\n");
+    printf("  I(X;Y) = %.6f (> 0 → dependent)\n\n", mi_dep);
 
-    /* Contoh 3: Perfectly dependent */
-    printf("Contoh 3: X = Y (perfectly dependent)\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Contoh 3: Perfectly dependent
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("Contoh 3: X = Y (perfectly dependent)\n\n");
+
     double joint_perf[4] = {0.50, 0.00, 0.00, 0.50};
     double mi_perf = mutual_information(joint_perf, marginal, marginal, 2, 2);
+    printf("  Joint:  [0.50, 0.00, 0.00, 0.50]\n");
     printf("  I(X;Y) = %.6f (= H(X) = maximum)\n\n", mi_perf);
 
-    printf("Lesson untuk ML:\n");
-    printf("  MI tinggi antar features -> features redundant\n");
-    printf("  MI tinggi feature-target -> feature informatif, pilih ini!\n");
-    printf("  Feature selection: rank features by MI dengan target.\n\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 4
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • MI = 0 → independent.                                   │\n");
+    printf("│  • MI tinggi → redundant features.                         │\n");
+    printf("│  • MI tinggi feature-target → feature informatif.          │\n");
+    printf("│  • Feature selection: rank features by MI dengan target.   │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Confuse correlation dengan MI — MI lebih general.\n");
+    printf("   2. MI tinggi antar features → multicollinearity.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: MI_indep = 0, MI_dep > 0, MI_perf = max.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 5: Sampling & Monte Carlo
+ * [Bagian 5 dari 6] SAMPLING & MONTE CARLO
  * =========================================================================
  * Banyak masalah ML yang integral-nya tidak bisa dihitung secara analitik.
  * Solusi: SAMPLING (Monte Carlo methods).
  *
- * Contoh di ML:
- * - Dropout = Monte Carlo approximation
- * - Bayesian Neural Network = sampling dari weight posterior
- * - MCMC = sampling dari distribusi yang complex
- * - Importance sampling = estimasi expected value
+ * 🎯 DI ML:
+ *   - Dropout = Monte Carlo approximation
+ *   - Bayesian Neural Network = sampling dari weight posterior
+ *   - MCMC = sampling dari distribusi yang complex
+ *   - Importance sampling = estimasi expected value
  *
- * Analogi Teknik Elektro:
- * - Monte Carlo = simulasi circuit dengan random component variations
+ *   Analogi: Kamu ingin tahu rata-rata tinggi orang Indonesia.
+ *   Cara analitik: mustahil (tidak ada data semua orang).
+ *   Cara Monte Carlo: ukur sampel random → rata-rata sample ≈ rata-rata populasi.
  */
 
 /* Estimasi Pi menggunakan Monte Carlo */
@@ -537,8 +696,7 @@ double monte_carlo_pi(int n_samples) {
     return 4.0 * inside / n_samples;
 }
 
-/* Estimasi integral menggunakan Monte Carlo:
- * integral_a^b f(x) dx ≈ (b-a) * (1/N) * sum(f(x_i)) */
+/* Estimasi integral menggunakan Monte Carlo */
 double monte_carlo_integrate(double (*f)(double), double a, double b, int n) {
     double sum = 0.0;
     for (int i = 0; i < n; i++) {
@@ -548,8 +706,7 @@ double monte_carlo_integrate(double (*f)(double), double a, double b, int n) {
     return (b - a) * sum / n;
 }
 
-/* Expected value: E[f(X)] dimana X ~ P(X)
- * E[f(X)] ≈ (1/N) * sum(f(x_i)), x_i ~ P(X) */
+/* Expected value: E[f(X)] dimana X ~ P(X) */
 double monte_carlo_expected_value(double (*f)(double),
                                    double (*sample)(void), int n) {
     double sum = 0.0;
@@ -571,72 +728,122 @@ static double gaussian_integral(double x) {
 }
 
 void demo_monte_carlo(void) {
-    printf("=== BAGIAN 5: Sampling & Monte Carlo ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 5: Sampling & Monte Carlo                         ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     srand(42);
 
-    /* Estimasi Pi */
-    printf("--- Estimasi Pi dengan Monte Carlo ---\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Estimasi Pi
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — Estimasi Pi dengan Monte Carlo:\n\n");
+
     int sample_sizes[] = {100, 1000, 10000, 100000, 1000000};
+    printf("  %-10s %-12s %-12s\n", "N", "Pi_est", "Error");
+    printf("  %-10s %-12s %-12s\n", "-", "------", "-----");
     for (int s = 0; s < 5; s++) {
         double pi_est = monte_carlo_pi(sample_sizes[s]);
-        printf("  N=%-8d: pi=%.6f  (error=%.6f)\n",
+        printf("  %-10d %-12.6f %-12.6f\n",
                sample_sizes[s], pi_est, fabs(pi_est - M_PI));
     }
 
-    /* Estimasi integral */
-    printf("\n--- Monte Carlo Integration ---\n");
-    printf("Integral of N(0,1) from -3 to 3 (should be ~0.9973):\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Monte Carlo Integration
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("\nSTEP 2 — Monte Carlo Integration:\n\n");
+
+    printf("  Integral of N(0,1) from -3 to 3 (exact ≈ 0.9973):\n");
+    printf("  %-10s %-12s\n", "N", "Result");
+    printf("  %-10s %-12s\n", "-", "------");
     for (int s = 0; s < 5; s++) {
         double result = monte_carlo_integrate(gaussian_integral, -3.0, 3.0,
                                                sample_sizes[s]);
-        printf("  N=%-8d: integral=%.6f\n", sample_sizes[s], result);
+        printf("  %-10d %-12.6f\n", sample_sizes[s], result);
     }
 
-    /* Expected values dari N(0,1) */
-    printf("\n--- Expected Values E[f(X)], X ~ N(0,1) ---\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Expected values dari N(0,1)
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("\nSTEP 3 — Expected Values E[f(X)], X ~ N(0,1):\n\n");
+
     int n_mc = 100000;
     double e_x2 = monte_carlo_expected_value(f_square, standard_normal_sample, n_mc);
     double e_abs = monte_carlo_expected_value(f_abs, standard_normal_sample, n_mc);
 
-    printf("  E[X^2]  = %.4f (exact = 1.0000, = variance)\n", e_x2);
+    printf("  E[X²]  = %.4f (exact = 1.0000, = variance)\n", e_x2);
     printf("  E[|X|]  = %.4f (exact = %.4f = sqrt(2/pi))\n",
            e_abs, sqrt(2.0 / M_PI));
 
-    printf("\nMonte Carlo di ML:\n");
-    printf("  - Dropout: sample random subset neurons -> MC expectation\n");
-    printf("  - Batch training: random batch = MC estimate of full gradient\n");
-    printf("  - Data augmentation: sample transformations dari input\n");
-    printf("  - More samples = less variance, but more compute\n\n");
+    printf("\n  💡 Monte Carlo di ML:\n");
+    printf("     - Dropout: sample random subset neurons → MC expectation\n");
+    printf("     - Batch training: random batch = MC estimate of full gradient\n");
+    printf("     - Data augmentation: sample transformations dari input\n");
+    printf("     - More samples = less variance, but more compute\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 5
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Monte Carlo = estimasi dengan random sampling.          │\n");
+    printf("│  • Error berkurang dengan 1/√N (butuh 4x samples untuk    │\n");
+    printf("│    2x lebih akurat).                                       │\n");
+    printf("│  • Di ML: dropout, batch training, data augmentation.      │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Sample terlalu sedikit → variance tinggi.\n");
+    printf("   2. Pseudo-random generator buruk → bias.\n");
+    printf("   3. Lupa seed → hasil tidak reproducible.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Pi_est harus mendekati %.6f saat N besar.\n\n", M_PI);
 }
 
 /* =========================================================================
- * BAGIAN 6: Maximum Likelihood dari Nol
+ * [Bagian 6 dari 6] MLE = LOSS FUNCTIONS YANG KAMU KENAL
  * =========================================================================
  * MLE = cara paling standar untuk fit model ke data.
  *
- * w* = argmax_w P(data | w)
- *    = argmax_w sum_i log P(x_i | w)    (log-likelihood)
- *    = argmin_w -sum_i log P(x_i | w)   (negative log-likelihood = LOSS!)
+ * 🔄 RUMUS:
+ *   w* = argmax_w P(data | w)
+ *      = argmax_w Σ_i log P(x_i | w)    (log-likelihood)
+ *      = argmin_w -Σ_i log P(x_i | w)   (negative log-likelihood = LOSS!)
  *
- * Koneksi ke loss function yang sudah kamu kenal:
- * - MSE loss = MLE dengan asumsi Gaussian noise
- * - Cross-entropy loss = MLE untuk classification (Bernoulli/Categorical)
+ * 💡 KONEKSI KE LOSS FUNCTION:
+ *   MSE loss     = Gaussian MLE (regression)
+ *   Cross-entropy = Bernoulli/Categorical MLE (classification)
+ *   MSE + L2 reg  = Gaussian MLE + Gaussian MAP
+ *
+ *   Analogi: Loss function = "seberapa malu model kamu" terhadap data.
+ *   MLE = minimize embarrassment.
  */
 
 void demo_mle_connections(void) {
-    printf("=== BAGIAN 6: MLE = Loss Functions yang Kamu Kenal ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 6: MLE = Loss Functions yang Kamu Kenal          ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     int n = 10;
     double x[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
     double y[] = {2.1, 4.3, 5.8, 8.2, 9.9, 12.1, 14.3, 15.9, 18.2, 20.1};
 
-    /* === Koneksi 1: MSE = Gaussian MLE === */
-    printf("--- Koneksi 1: MSE Loss = Gaussian MLE ---\n\n");
-    printf("Asumsi: y = wx + b + noise, noise ~ N(0, sigma^2)\n");
-    printf("Maka: P(y|x,w,b) = N(y; wx+b, sigma^2)\n\n");
-    printf("log P(data|w,b) = sum_i [-0.5*(y_i - wx_i - b)^2/sigma^2 + const]\n");
-    printf("Maximize ini = minimize sum_i (y_i - wx_i - b)^2 = MSE!\n\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Koneksi 1: MSE = Gaussian MLE
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — MSE Loss = Gaussian MLE:\n\n");
+
+    printf("  Asumsi: y = wx + b + noise, noise ~ N(0, sigma²)\n");
+    printf("  Maka: P(y|x,w,b) = N(y; wx+b, sigma²)\n\n");
+    printf("  log P(data|w,b) = sum_i [-0.5*(y_i - wx_i - b)²/sigma² + const]\n");
+    printf("  Maximize ini = minimize sum_i (y_i - wx_i - b)² = MSE!\n\n");
 
     /* Cari w,b via gradient descent (MLE) */
     double w = 0.0, b = 0.0, lr = 0.001;
@@ -659,33 +866,47 @@ void demo_mle_connections(void) {
     }
     sigma_sq /= n;
 
-    printf("MLE result: y = %.4f*x + %.4f,  sigma=%.4f\n", w, b, sqrt(sigma_sq));
-    printf("Dengan sigma, kamu bisa hitung P(y_new|x_new):\n");
+    printf("  MLE result: y = %.4f*x + %.4f,  sigma=%.4f\n", w, b, sqrt(sigma_sq));
+    printf("  Dengan sigma, kamu bisa hitung P(y_new|x_new):\n");
     double x_new = 11.0;
     double pred = w * x_new + b;
     printf("  x=%.0f: pred=%.2f, 95%% CI=[%.2f, %.2f]\n\n",
            x_new, pred, pred - 1.96 * sqrt(sigma_sq),
            pred + 1.96 * sqrt(sigma_sq));
 
-    /* === Koneksi 2: Cross-entropy = Bernoulli MLE === */
-    printf("--- Koneksi 2: Cross-entropy Loss = Bernoulli MLE ---\n\n");
-    printf("Asumsi: y ~ Bernoulli(p), dimana p = sigmoid(wx+b)\n");
-    printf("P(y=1|x) = sigmoid(wx+b) = p\n");
-    printf("P(y=0|x) = 1 - p\n\n");
-    printf("log P(y|x) = y*log(p) + (1-y)*log(1-p)\n");
-    printf("Maximize ini = minimize [-y*log(p) - (1-y)*log(1-p)]\n");
-    printf("             = minimize BINARY CROSS-ENTROPY!\n\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Koneksi 2: Cross-entropy = Bernoulli MLE
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Cross-entropy Loss = Bernoulli MLE:\n\n");
 
-    printf("Summary:\n");
-    printf("  ┌────────────────────────┬──────────────────────────────┐\n");
-    printf("  │ ML Loss Function       │ Probabilistic Interpretation │\n");
-    printf("  ├────────────────────────┼──────────────────────────────┤\n");
-    printf("  │ MSE                    │ Gaussian MLE (regression)    │\n");
-    printf("  │ Binary Cross-Entropy   │ Bernoulli MLE (binary clf)   │\n");
-    printf("  │ Categorical CE         │ Categorical MLE (multi clf)  │\n");
-    printf("  │ MSE + L2 reg           │ Gaussian MLE + Gaussian MAP  │\n");
-    printf("  │ MSE + L1 reg           │ Gaussian MLE + Laplace MAP   │\n");
-    printf("  └────────────────────────┴──────────────────────────────┘\n\n");
+    printf("  Asumsi: y ~ Bernoulli(p), dimana p = sigmoid(wx+b)\n");
+    printf("  P(y=1|x) = sigmoid(wx+b) = p\n");
+    printf("  P(y=0|x) = 1 - p\n\n");
+    printf("  log P(y|x) = y*log(p) + (1-y)*log(1-p)\n");
+    printf("  Maximize ini = minimize [-y*log(p) - (1-y)*log(1-p)]\n");
+    printf("               = minimize BINARY CROSS-ENTROPY!\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 6
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • MSE          = Gaussian MLE (regression).               │\n");
+    printf("│  • Binary CE    = Bernoulli MLE (binary classification).   │\n");
+    printf("│  • Categorical CE = Categorical MLE (multi-class).         │\n");
+    printf("│  • MSE + L2 reg = Gaussian MLE + Gaussian MAP.             │\n");
+    printf("│  • Loss function = negative log-likelihood.                │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Salah pilih likelihood → model mismatch.\n");
+    printf("   2. Ignore uncertainty → hanya predict point estimate.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: w harus mendekati 2.0, b mendekati 0.0.\n\n");
 }
 
 /* =========================================================================
@@ -694,9 +915,11 @@ void demo_mle_connections(void) {
  */
 
 int main(void) {
-    printf("============================================================\n");
-    printf("  FASE 3 - MODUL 3: Teori Probabilitas untuk ML\n");
-    printf("============================================================\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║                                                            ║\n");
+    printf("║     FASE 3 — MODUL 3: Teori Probabilitas untuk ML         ║\n");
+    printf("║                                                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     demo_probability_basics();
     demo_mle_map();
@@ -705,46 +928,82 @@ int main(void) {
     demo_monte_carlo();
     demo_mle_connections();
 
-    printf("============================================================\n");
-    printf("  MODUL 3 SELESAI\n");
-    printf("============================================================\n");
-    printf("Next: 04_optimization_theory.c\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  🎉 MODUL 3 SELESAI                                        ║\n");
+    printf("╠════════════════════════════════════════════════════════════╣\n");
+    printf("║  Next: 04_optimization_theory.c                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n");
 
     return 0;
 }
 
 /*
  * =============================================================================
- * EXERCISE
+ * 📝 EXERCISE
  * =============================================================================
  *
- * Exercise 1: Implement Bayesian Linear Regression:
- *             Bukan cuma satu prediksi, tapi distribusi prediksi.
- *             P(y*|x*, X, y) = N(y*; mu*, sigma*^2)
- *             Plot confidence interval yang menyempit saat data bertambah.
+ * ⭐ Exercise 1 — HARD:
+ *     Implement Bayesian Linear Regression:
+ *     Bukan cuma satu prediksi, tapi distribusi prediksi.
+ *     P(y*|x*, X, y) = N(y*; mu*, sigma*^2)
+ *     Plot confidence interval yang menyempit saat data bertambah.
  *
- * Exercise 2: Implement Naive Bayes untuk text classification (spam filter):
- *             - Tokenize text menjadi kata-kata
- *             - Hitung P(kata|spam) dan P(kata|ham) (Multinomial NB)
- *             - Tambahkan Laplace smoothing untuk kata yang belum pernah dilihat
+ *     💡 HINT:
+ *       - Prior: P(w) = N(0, alpha*I).
+ *       - Posterior: P(w|X,y) = N(mu_n, Sigma_n).
+ *       - mu_n = Sigma_n * (X^T y / sigma^2).
+ *       - Sigma_n = (X^T X / sigma^2 + alpha*I)^(-1).
+ *       - Predictive variance = sigma^2 + x*^T Sigma_n x*.
  *
- * Exercise 3: Implement Rejection Sampling:
- *             - Generate samples dari distribusi target yang sulit
- *             - Gunakan proposal distribution yang mudah di-sample
- *             - Sample dari Beta(2,5) menggunakan uniform proposal
+ * ⭐⭐ Exercise 2 — MEDIUM:
+ *     Implement Naive Bayes untuk text classification (spam filter):
+ *       - Tokenize text menjadi kata-kata
+ *       - Hitung P(kata|spam) dan P(kata|ham) (Multinomial NB)
+ *       - Tambahkan Laplace smoothing untuk kata yang belum pernah dilihat
  *
- * Exercise 4: Implement Metropolis-Hastings MCMC:
- *             - Sample dari distribusi multimodal (mixture of Gaussians)
- *             - Track acceptance rate
- *             - Tune proposal distribution width
- *             Ini fondasi untuk Bayesian deep learning.
+ *     💡 HINT:
+ *       - Count vectorizer: hitung frekuensi setiap kata.
+ *       - P(kata|class) = (count(kata, class) + 1) / (total_kata_class + V).
+ *       - V = ukuran vocabulary.
+ *       - Laplace smoothing = tambah 1 ke semua count.
+ *
+ * ⭐⭐⭐ Exercise 3 — HARD:
+ *     Implement Rejection Sampling:
+ *       - Generate samples dari distribusi target yang sulit
+ *       - Gunakan proposal distribution yang mudah di-sample
+ *       - Sample dari Beta(2,5) menggunakan uniform proposal
+ *
+ *     💡 HINT:
+ *       - Proposal q(x) harus menutupi target p(x): M * q(x) >= p(x).
+ *       - Sample x dari q, sample u dari Uniform(0, 1).
+ *       - Accept kalau u < p(x) / (M * q(x)).
+ *       - Efficiency = 1/M.
+ *
+ * ⭐⭐⭐ Exercise 4 — EXPERT:
+ *     Implement Metropolis-Hastings MCMC:
+ *       - Sample dari distribusi multimodal (mixture of Gaussians)
+ *       - Track acceptance rate
+ *       - Tune proposal distribution width
+ *       Ini fondasi untuk Bayesian deep learning.
+ *
+ *     💡 HINT:
+ *       - Proposal: q(x'|x) = N(x; x', sigma²).
+ *       - Accept probability: min(1, p(x')*q(x|x') / (p(x)*q(x'|x))).
+ *       - Symmetric proposal: q(x|x') = q(x'|x) → accept = min(1, p(x')/p(x)).
  *
  * =============================================================================
- * CHALLENGE: Implement Gaussian Process Regression dari nol:
- *            - Kernel function (RBF/squared exponential)
- *            - Prior: P(f) = N(0, K)
- *            - Posterior: P(f*|X, y, x*)
- *            - Bisa berikan prediction + uncertainty bands
- *            Ini "ML paling Bayesian" yang bisa kamu implement.
+ * 🏆 CHALLENGE (EXPERT):
+ *     Implement Gaussian Process Regression dari nol:
+ *       - Kernel function (RBF/squared exponential)
+ *       - Prior: P(f) = N(0, K)
+ *       - Posterior: P(f*|X, y, x*)
+ *       - Bisa berikan prediction + uncertainty bands
+ *       Ini "ML paling Bayesian" yang bisa kamu implement.
+ *
+ *     💡 HINT:
+ *       - K(x, x') = sigma_f² * exp(-||x - x'||² / (2 * l²)).
+ *       - l = lengthscale, sigma_f = signal variance.
+ *       - Posterior mean: k*^T (K + sigma_n² I)^(-1) y.
+ *       - Posterior variance: k(x*,x*) - k*^T (K + sigma_n² I)^(-1) k*.
  * =============================================================================
  */

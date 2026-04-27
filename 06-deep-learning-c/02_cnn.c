@@ -3,20 +3,41 @@
  * FASE 6 — MODUL 2: CONVOLUTIONAL NEURAL NETWORK (CNN) DI C
  * =============================================================================
  *
- * CNN = Neural Network untuk data spasial (gambar, sinyal, time series).
+ * 🎯 TUJUAN: Memahami CNN untuk data spasial (gambar, sinyal, time series).
  *
- * Key insight: CNN mengeksploitasi LOCAL PATTERNS.
- * - Di gambar: edge, corner, texture
- * - Di sinyal: frequency components, transients
+ * 📋 DAFTAR ISI:
+ *   Bagian 1: Convolution Operation ................... [~baris 60]
+ *   Bagian 2: Max Pooling ............................. [~baris 180]
+ *   Bagian 3: Flatten & Dense ......................... [~baris 220]
+ *   Bagian 4: Full CNN Forward Pass ................... [~baris 260]
+ *   Exercise & Challenge .............................. [~baris 340]
  *
- * Analogi Teknik Elektro:
- * - Convolution di CNN = PERSIS convolution di signal processing!
- * - Filter/kernel di CNN = FIR filter coefficients
- * - Feature map = output sinyal setelah filtering
- * - Pooling = downsampling
+ * ⏱️  ESTIMASI WAKTU: 60–90 menit
+ *
+ * 🧠 ANALOGI UTAMA:
+ *   - Convolution = "menggeser template ke seluruh gambar"
+ *   - Kernel/filter = "template/pola yang dicari"
+ *   - Feature map = "peta kecocokan template"
+ *   - Pooling = "downsampling / merangkum informasi"
+ *   - Flatten = "meratakan peta fitur menjadi vektor"
+ *
+ *   Analogi Teknik Elektro:
+ *   - Convolution di CNN = PERSIS convolution di signal processing!
+ *   - Filter/kernel di CNN = FIR filter coefficients
+ *   - Feature map = output sinyal setelah filtering
+ *   - Pooling = downsampling
+ *
+ * 💡 KEY INSIGHT:
+ *   CNN mengeksploitasi LOCAL PATTERNS.
+ *   - Di gambar: edge, corner, texture
+ *   - Di sinyal: frequency components, transients
  *
  * COMPILE:
- * gcc -Wall -Wextra -std=c11 -O2 -o cnn 02_cnn.c -lm
+ *   gcc -Wall -Wextra -std=c11 -O2 -o cnn 02_cnn.c -lm
+ *   ./cnn
+ *
+ * CHECK MEMORY:
+ *   valgrind --leak-check=full ./cnn
  *
  * =============================================================================
  */
@@ -33,16 +54,21 @@
 #endif
 
 /* =========================================================================
- * BAGIAN 1: Convolution Operation
+ * [Bagian 1 dari 4] CONVOLUTION OPERATION
  * =========================================================================
- * Convolution 2D pada image:
  *
- * Input:     Kernel:     Output:
- * [1 2 3]   [1 0]       [1*1+2*0+4*0+5*1] = [6 ...]
- * [4 5 6]   [0 1]       [...]
- * [7 8 9]
+ * 🔄 CONVOLUTION 2D pada image:
  *
- * output[i][j] = sum over (ki,kj) of input[i+ki][j+kj] * kernel[ki][kj]
+ *   Input:     Kernel:     Output:
+ *   [1 2 3]   [1 0]       [1*1+2*0+4*0+5*1] = [6 ...]
+ *   [4 5 6]   [0 1]       [...]
+ *   [7 8 9]
+ *
+ *   output[i][j] = Σ over (ki,kj) input[i+ki][j+kj] * kernel[ki][kj]
+ *
+ *   Analogi: Convolution = "menggeser stempel ke seluruh kertas".
+ *   Setiap posisi stempel menghasilkan satu angka = seberapa cocok
+ *   stempel dengan area kertas di posisi tersebut.
  */
 
 typedef struct {
@@ -79,14 +105,14 @@ static inline void img_set(Image *img, int c, int h, int w, float val) {
  * Conv2D Layer
  * =========================================================================
  * Parameters:
- * - n_filters: jumlah filter (= output channels)
- * - kernel_size: ukuran kernel (3x3, 5x5, dll)
- * - Stride dan padding untuk simplicity = 1 dan 0
+ *   - n_filters: jumlah filter (= output channels)
+ *   - kernel_size: ukuran kernel (3x3, 5x5, dll)
+ *   - Stride dan padding untuk simplicity = 1 dan 0
  */
 
 typedef struct {
-    float *kernels;   /* [n_filters x in_channels x kh x kw] */
-    float *biases;    /* [n_filters] */
+    float *kernels;
+    float *biases;
     int n_filters;
     int in_channels;
     int kernel_h;
@@ -122,7 +148,7 @@ void conv2d_free(Conv2DLayer *l) {
 
 /* Forward pass: convolution */
 Image conv2d_forward(const Conv2DLayer *l, const Image *input) {
-    int out_h = input->height - l->kernel_h + 1;  /* valid padding */
+    int out_h = input->height - l->kernel_h + 1;
     int out_w = input->width - l->kernel_w + 1;
     Image output = image_create(out_h, out_w, l->n_filters);
 
@@ -131,7 +157,6 @@ Image conv2d_forward(const Conv2DLayer *l, const Image *input) {
             for (int ow = 0; ow < out_w; ow++) {
                 float sum = l->biases[f];
 
-                /* Convolve across all input channels */
                 for (int c = 0; c < l->in_channels; c++) {
                     for (int kh = 0; kh < l->kernel_h; kh++) {
                         for (int kw = 0; kw < l->kernel_w; kw++) {
@@ -161,10 +186,15 @@ void image_relu(Image *img) {
 }
 
 /* =========================================================================
- * BAGIAN 2: Max Pooling
+ * [Bagian 2 dari 4] MAX POOLING
  * =========================================================================
- * Pooling = downsampling. Reduce spatial dimensions.
- * Max pool 2x2: dari setiap 2x2 region, ambil nilai terbesar.
+ *
+ * 🔄 POOLING = downsampling. Reduce spatial dimensions.
+ *   Max pool 2x2: dari setiap 2x2 region, ambil nilai terbesar.
+ *
+ *   Analogi: Pooling = "merangkum informasi".
+ *   Seperti survei: tanya 4 orang, ambil jawaban paling ekstrem.
+ *   Ini mengurangi noise dan membuat model lebih robust.
  */
 
 Image max_pool_2d(const Image *input) {
@@ -191,8 +221,11 @@ Image max_pool_2d(const Image *input) {
 }
 
 /* =========================================================================
- * BAGIAN 3: Flatten - Convert image ke vector untuk dense layer
+ * [Bagian 3 dari 4] FLATTEN & DENSE
  * =========================================================================
+ *
+ * 🔄 FLATTEN = Convert image ke vector untuk dense layer.
+ *   DENSE = Fully connected layer (seperti neural network biasa).
  */
 
 float *image_flatten(const Image *img) {
@@ -203,19 +236,27 @@ float *image_flatten(const Image *img) {
 }
 
 /* =========================================================================
- * BAGIAN 4: Simple CNN Forward (LeNet-like)
+ * [Bagian 4 dari 4] FULL CNN FORWARD PASS (LeNet-like)
  * =========================================================================
- * Architecture:
- * Input (1, 8, 8) -> Conv(4, 3x3) -> ReLU -> Pool(2x2)
- *                  -> Conv(8, 3x3) -> ReLU -> Flatten -> Dense -> Softmax
+ *
+ * 🔄 ARSITEKTUR:
+ *   Input (1, 8, 8) -> Conv(4, 3x3) -> ReLU -> Pool(2x2)
+ *                    -> Conv(8, 3x3) -> ReLU -> Flatten -> Dense -> Softmax
  */
 
 void demo_cnn_forward(void) {
-    printf("=== CNN Forward Pass Demo ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 4: Full CNN Forward Pass (LeNet-like)            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     srand(42);
 
-    /* Create a simple 8x8 grayscale "image" */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Create input image
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — Create 8x8 grayscale input image:\n\n");
+
     Image input = image_create(8, 8, 1);
     for (int h = 0; h < 8; h++) {
         for (int w = 0; w < 8; w++) {
@@ -223,35 +264,55 @@ void demo_cnn_forward(void) {
             img_set(&input, 0, h, w, 1.0f - (h + w) / 14.0f);
         }
     }
+    printf("  Input: %dx%dx%d\n\n", input.channels, input.height, input.width);
 
-    printf("Input: %dx%dx%d\n", input.channels, input.height, input.width);
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Conv layer 1
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Conv Layer 1 (1 -> 4 filters, 3x3) + ReLU:\n\n");
 
-    /* Conv layer 1: 1 channel -> 4 filters, 3x3 kernel */
     Conv2DLayer conv1 = conv2d_create(4, 1, 3);
     Image out1 = conv2d_forward(&conv1, &input);
     image_relu(&out1);
-    printf("After Conv1 (4 filters, 3x3) + ReLU: %dx%dx%d\n",
-           out1.channels, out1.height, out1.width);
+    printf("  Output: %dx%dx%d\n\n", out1.channels, out1.height, out1.width);
 
-    /* Max pooling 2x2 */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Max pooling
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 3 — Max Pooling 2x2:\n\n");
+
     Image pool1 = max_pool_2d(&out1);
-    printf("After MaxPool 2x2: %dx%dx%d\n",
-           pool1.channels, pool1.height, pool1.width);
+    printf("  Output: %dx%dx%d\n\n", pool1.channels, pool1.height, pool1.width);
 
-    /* Conv layer 2: 4 channels -> 8 filters, 3x3 */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 4: Conv layer 2
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 4 — Conv Layer 2 (4 -> 8 filters, 3x3) + ReLU:\n\n");
+
     Conv2DLayer conv2 = conv2d_create(8, 4, 3);
     Image out2 = conv2d_forward(&conv2, &pool1);
     image_relu(&out2);
-    printf("After Conv2 (8 filters, 3x3) + ReLU: %dx%dx%d\n",
-           out2.channels, out2.height, out2.width);
+    printf("  Output: %dx%dx%d\n\n", out2.channels, out2.height, out2.width);
 
-    /* Flatten */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 5: Flatten
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 5 — Flatten:\n\n");
+
     int flat_size = out2.height * out2.width * out2.channels;
     float *flat = image_flatten(&out2);
-    printf("After Flatten: %d\n", flat_size);
+    printf("  Flattened size: %d\n\n", flat_size);
 
-    /* Show some feature values */
-    printf("\nFeature map values (first 3 filters, first row):\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 6: Feature values
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 6 — Feature map values (first 3 filters, first row):\n\n");
+
     for (int f = 0; f < 3 && f < out1.channels; f++) {
         printf("  Filter %d: [", f);
         for (int w = 0; w < out1.width && w < 6; w++) {
@@ -260,20 +321,47 @@ void demo_cnn_forward(void) {
         printf("]\n");
     }
 
-    printf("\nTotal parameters:\n");
-    printf("  Conv1: %d weights + %d biases = %d\n",
+    printf("\n  Total parameters:\n");
+    printf("    Conv1: %d weights + %d biases = %d\n",
            conv1.n_filters * conv1.in_channels * conv1.kernel_h * conv1.kernel_w,
            conv1.n_filters,
            conv1.n_filters * conv1.in_channels * conv1.kernel_h * conv1.kernel_w + conv1.n_filters);
-    printf("  Conv2: %d weights + %d biases = %d\n",
+    printf("    Conv2: %d weights + %d biases = %d\n",
            conv2.n_filters * conv2.in_channels * conv2.kernel_h * conv2.kernel_w,
            conv2.n_filters,
            conv2.n_filters * conv2.in_channels * conv2.kernel_h * conv2.kernel_w + conv2.n_filters);
+
+    printf("\n  💡 Key insight:\n");
+    printf("     - Conv layers mengekstrak fitur lokal (edges, textures).\n");
+    printf("     - Pooling mengurangi dimensi spasial.\n");
+    printf("     - Flatten + Dense = klasifikasi akhir.\n\n");
 
     /* Cleanup */
     free(flat);
     image_free(&input); image_free(&out1); image_free(&pool1); image_free(&out2);
     conv2d_free(&conv1); conv2d_free(&conv2);
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Conv2D = menggeser kernel ke seluruh gambar.            │\n");
+    printf("│  • Feature map = seberapa cocok kernel di setiap posisi.   │\n");
+    printf("│  • ReLU = non-linear activation.                           │\n");
+    printf("│  • MaxPool = downsampling, ambil nilai maksimum.           │\n");
+    printf("│  • Flatten = ubah peta fitur menjadi vektor.               │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Kernel size terlalu besar → parameter banyak, overfit.\n");
+    printf("   2. Lupa ReLU → network jadi linear.\n");
+    printf("   3. Padding salah → spatial dimensions tidak sesuai.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Output dims harus berkurang setelah conv+pool.\n\n");
 }
 
 /* =========================================================================
@@ -282,57 +370,98 @@ void demo_cnn_forward(void) {
  */
 
 int main(void) {
-    printf("============================================================\n");
-    printf("  FASE 6 - MODUL 2: CNN (Convolutional Neural Network)\n");
-    printf("============================================================\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║                                                            ║\n");
+    printf("║     FASE 6 — MODUL 2: CNN (Convolutional Neural Network)  ║\n");
+    printf("║                                                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     demo_cnn_forward();
 
-    printf("\n============================================================\n");
-    printf("  MODUL 2 SELESAI\n");
-    printf("============================================================\n");
-    printf("Next: ../07-ml-libraries/01_onnx_inference.cpp\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  🎉 MODUL 2 SELESAI                                        ║\n");
+    printf("╠════════════════════════════════════════════════════════════╣\n");
+    printf("║  Next: ../07-ml-libraries/01_onnx_inference.cpp            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n");
 
     return 0;
 }
 
 /*
  * =============================================================================
- * EXERCISE
+ * 📝 EXERCISE
  * =============================================================================
  *
- * Exercise 1: Implement backpropagation untuk Conv2D layer:
- *             - Gradient terhadap kernel (weight gradient)
- *             - Gradient terhadap input (untuk chain rule ke layer sebelumnya)
- *             Full conv backprop melibatkan "full convolution" dengan
- *             rotated kernel.
+ * ⭐ Exercise 1 — HARD:
+ *     Implement backpropagation untuk Conv2D layer:
+ *       - Gradient terhadap kernel (weight gradient)
+ *       - Gradient terhadap input (untuk chain rule ke layer sebelumnya)
+ *       Full conv backprop melibatkan 'full convolution' dengan rotated kernel.
  *
- * Exercise 2: Implement "same" padding untuk Conv2D sehingga output
- *             spatial dimensions = input spatial dimensions.
+ *     💡 HINT:
+ *       - Rotate kernel 180 derajat.
+ *       - Full convolution (dengan padding) untuk grad_input.
+ *       - Valid convolution untuk grad_kernel.
+ *       - Ini rumit tapi fundamental untuk understanding CNN.
  *
- * Exercise 3: Implement average pooling selain max pooling.
- *             Kapan average pooling lebih baik dari max pooling?
+ * ⭐⭐ Exercise 2 — MEDIUM:
+ *     Implement 'same' padding untuk Conv2D sehingga output
+ *     spatial dimensions = input spatial dimensions.
  *
- * Exercise 4: Implement depthwise separable convolution:
- *             - Depthwise: satu filter per input channel
- *             - Pointwise: 1x1 convolution untuk combine channels
- *             Ini yang digunakan MobileNet dan sangat efisien.
+ *     💡 HINT:
+ *       - padding = (kernel_size - 1) / 2.
+ *       - Pad input dengan zeros di sekeliling.
+ *       - Output size = input size (untuk stride=1).
  *
- * Exercise 5: Implement 1D convolution (Conv1D):
- *             Ini berguna untuk time series dan sinyal.
- *             Test pada synthetic sinusoidal signal untuk
- *             signal classification.
+ * ⭐⭐ Exercise 3 — EASY:
+ *     Implement average pooling selain max pooling.
+ *     Kapan average pooling lebih baik dari max pooling?
+ *
+ *     💡 HINT:
+ *       - Average pool = mean dari setiap region.
+ *       - Max pool = paling robust terhadap noise.
+ *       - Average pool = lebih smooth, cocok untuk feature maps yang dense.
+ *
+ * ⭐⭐⭐ Exercise 4 — HARD:
+ *     Implement depthwise separable convolution:
+ *       - Depthwise: satu filter per input channel
+ *       - Pointwise: 1x1 convolution untuk combine channels
+ *       Ini yang digunakan MobileNet dan sangat efisien.
+ *
+ *     💡 HINT:
+ *       - Depthwise: apply 1 kernel per channel (no cross-channel mixing).
+ *       - Pointwise: 1x1 conv dengan n_filters output channels.
+ *       - Parameters jauh lebih sedikit dari standard conv.
+ *       - MobileNet menggunakan ini untuk edge devices.
+ *
+ * ⭐⭐⭐ Exercise 5 — MEDIUM:
+ *     Implement 1D convolution (Conv1D):
+ *       Ini berguna untuk time series dan sinyal.
+ *       Test pada synthetic sinusoidal signal untuk signal classification.
+ *
+ *     💡 HINT:
+ *       - Conv1D = Conv2D dengan height = 1.
+ *       - Kernel size = panjang window (misal 7).
+ *       - Output = sequence dengan panjang yang sama (dengan padding).
+ *       - Cocok untuk ECG, audio, accelerometer data.
  *
  * =============================================================================
- * CHALLENGE: Build sebuah CNN lengkap yang bisa:
- *            1. Load gambar dari binary file (raw pixel data)
- *            2. Forward through: Conv -> ReLU -> Pool -> Conv -> Pool ->
- *               Flatten -> Dense -> Softmax
- *            3. Backward through semua layer
- *            4. Train pada synthetic image dataset
- *               (misal: vertical vs horizontal lines)
- *            5. Evaluate accuracy pada test set
+ * 🏆 CHALLENGE (EXPERT):
+ *     Build sebuah CNN lengkap yang bisa:
+ *       1. Load gambar dari binary file (raw pixel data)
+ *       2. Forward through: Conv -> ReLU -> Pool -> Conv -> Pool ->
+ *          Flatten -> Dense -> Softmax
+ *       3. Backward through semua layer
+ *       4. Train pada synthetic image dataset
+ *          (misal: vertical vs horizontal lines)
+ *       5. Evaluate accuracy pada test set
  *
- *            Ini benar-benar mini deep learning framework!
+ *     💡 HINT:
+ *       - Generate synthetic data: random vertical/horizontal lines.
+ *       - Label: 0 = vertical, 1 = horizontal.
+ *       - Architecture: 1x16x16 -> Conv(8,3x3) -> ReLU -> Pool(2x2) ->
+ *         Conv(16,3x3) -> ReLU -> Pool(2x2) -> Flatten -> Dense(32) ->
+ *         ReLU -> Dense(2) -> Softmax.
+ *       - Ini benar-benar mini deep learning framework!
  * =============================================================================
  */

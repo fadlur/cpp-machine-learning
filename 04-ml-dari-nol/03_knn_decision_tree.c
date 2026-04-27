@@ -3,18 +3,33 @@
  * FASE 4 — MODUL 3: KNN & DECISION TREE
  * =============================================================================
  *
- * Dua algoritma klasik ML yang NON-PARAMETRIK:
- * - KNN: tidak belajar parameter, hanya simpan data
- * - Decision Tree: belajar aturan if-else dari data
+ * 🎯 TUJUAN: Memahami dua algoritma klasik ML yang NON-PARAMETRIK.
  *
- * Kedua algoritma ini penting karena:
- * 1. Mudah dimengerti dan di-debug
- * 2. Tidak butuh gradient descent
- * 3. Bekerja baik untuk banyak kasus
- * 4. Fondasi untuk ensemble methods (Random Forest, XGBoost)
+ * 📋 DAFTAR ISI:
+ *   Bagian 1: K-Nearest Neighbors (KNN) ............... [~baris 70]
+ *   Bagian 2: Decision Tree ........................... [~baris 200]
+ *   Exercise & Challenge .............................. [~baris 380]
+ *
+ * ⏱️  ESTIMASI WAKTU: 60–90 menit
+ *
+ * 🧠 ANALOGI UTAMA:
+ *   - KNN = "tanya tetangga terdekat"
+ *   - Decision tree = "rangkaian pertanyaan yes/no"
+ *   - Gini impurity = "seberapa campur kelas di satu node"
+ *   - Information gain = "seberapa banyak informasi yang didapat dari split"
+ *
+ * 💡 KENAPA PENTING?
+ *   - Mudah dimengerti dan di-debug
+ *   - Tidak butuh gradient descent
+ *   - Bekerja baik untuk banyak kasus
+ *   - Fondasi untuk ensemble methods (Random Forest, XGBoost)
  *
  * COMPILE:
- * gcc -Wall -Wextra -std=c11 -O2 -o knn_tree 03_knn_decision_tree.c -lm
+ *   gcc -Wall -Wextra -std=c11 -O2 -o knn_tree 03_knn_decision_tree.c -lm
+ *   ./knn_tree
+ *
+ * CHECK MEMORY:
+ *   valgrind --leak-check=full ./knn_tree
  *
  * =============================================================================
  */
@@ -27,15 +42,20 @@
 #include <time.h>
 
 /* =========================================================================
- * BAGIAN 1: K-NEAREST NEIGHBORS (KNN)
+ * [Bagian 1 dari 2] K-NEAREST NEIGHBORS (KNN)
  * =========================================================================
- * Algoritma:
- * 1. Hitung jarak dari query point ke SEMUA training points
- * 2. Ambil K tetangga terdekat
- * 3. Vote: kelas mayoritas = prediksi
  *
- * Tidak ada "training" - hanya memorize data!
- * Complexity: O(n*d) per prediction (n=samples, d=features)
+ * 🔄 ALGORITMA:
+ *   1. Hitung jarak dari query point ke SEMUA training points
+ *   2. Ambil K tetangga terdekat
+ *   3. Vote: kelas mayoritas = prediksi
+ *
+ *   Analogi: Kamu pindah ke kota baru dan ingin tahu restoran terbaik.
+ *   KNN = tanya 5 tetangga terdekat, pilih rekomendasi mayoritas.
+ *   Tidak perlu "belajar" — cukup kenali tetangga!
+ *
+ * 💡 TIDAK ADA "TRAINING" — hanya memorize data!
+ *   Complexity: O(n*d) per prediction (n=samples, d=features)
  */
 
 typedef struct {
@@ -69,7 +89,6 @@ double manhattan_distance(const double *a, const double *b, int n) {
 
 /* KNN prediction */
 int knn_predict(const KNNModel *model, const double *query, int k) {
-    /* Hitung semua distances */
     typedef struct { double dist; int label; } Neighbor;
     Neighbor *neighbors = (Neighbor *)malloc(model->n_points * sizeof(Neighbor));
 
@@ -114,9 +133,16 @@ int knn_predict(const KNNModel *model, const double *query, int k) {
 }
 
 void demo_knn(void) {
-    printf("=== BAGIAN 1: K-Nearest Neighbors ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 1: K-Nearest Neighbors (KNN)                     ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* Generate simple 2D dataset */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Generate simple 2D dataset
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — Generate 2D dataset (2 clusters):\n\n");
+
     srand(42);
     int n = 100;
     int n_features = 2;
@@ -140,50 +166,94 @@ void demo_knn(void) {
         }
     }
 
-    /* Test predictions */
+    printf("  Class 0: cluster around (2, 2)\n");
+    printf("  Class 1: cluster around (5, 5)\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Test predictions dengan berbagai K
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — KNN predictions untuk berbagai K:\n\n");
+
     double test_points[][2] = {{2.0, 2.0}, {5.0, 5.0}, {3.5, 3.5}, {1.0, 1.0}};
     int n_test = 4;
-
-    printf("KNN predictions (K=5):\n");
     int k_values[] = {1, 3, 5, 7};
+
+    printf("  %-18s", "Query");
+    for (int ki = 0; ki < 4; ki++) printf("K=%d  ", k_values[ki]);
+    printf("\n  %-18s", "-----");
+    for (int ki = 0; ki < 4; ki++) printf("----  ");
+    printf("\n");
+
     for (int t = 0; t < n_test; t++) {
-        printf("  Query (%.1f, %.1f): ", test_points[t][0], test_points[t][1]);
+        printf("  (%.1f, %.1f)        ", test_points[t][0], test_points[t][1]);
         for (int ki = 0; ki < 4; ki++) {
             int pred = knn_predict(&model, test_points[t], k_values[ki]);
-            printf("K=%d->%d  ", k_values[ki], pred);
+            printf("->%d  ", pred);
         }
         printf("\n");
     }
 
+    printf("\n  💡 Observations:\n");
+    printf("     - (2,2) dan (5,5) jelas → semua K benar.\n");
+    printf("     - (3.5,3.5) di tengah → bisa salah tergantung K.\n");
+    printf("     - K kecil = sensitive to noise.\n");
+    printf("     - K besar = smoother boundary, tapi bisa miss local patterns.\n\n");
+
     /* Cleanup */
     for (int i = 0; i < n; i++) free(model.points[i].features);
     free(model.points);
-    printf("\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 1
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • KNN = lazy learning, tidak ada training phase.          │\n");
+    printf("│  • Complexity prediction = O(n*d).                         │\n");
+    printf("│  • K = hyperparameter (biasanya ganjil untuk voting).      │\n");
+    printf("│  • Euclidean distance paling umum.                         │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Lupa normalize → distance didominasi feature besar.\n");
+    printf("   2. K terlalu kecil → overfit (sensitive to noise).\n");
+    printf("   3. K terlalu besar → underfit (ignore local patterns).\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: (2,2) harus class 0, (5,5) harus class 1.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 2: DECISION TREE
+ * [Bagian 2 dari 2] DECISION TREE
  * =========================================================================
- * Algoritma (CART - Classification And Regression Trees):
- * 1. Cari split terbaik: feature dan threshold yang memaksimalkan
- *    information gain (atau meminimalkan Gini impurity)
- * 2. Bagi data menjadi left dan right berdasarkan split
- * 3. Rekursi sampai stopping criteria (max depth, min samples)
  *
- * Gini Impurity:
- *   G = 1 - sum(p_k^2) untuk setiap kelas k
- *   G = 0 -> pure (semua satu kelas)
- *   G = 0.5 -> maximally impure (binary, 50/50 split)
+ * 🔄 ALGORITMA (CART - Classification And Regression Trees):
+ *   1. Cari split terbaik: feature dan threshold yang memaksimalkan
+ *      information gain (atau meminimalkan Gini impurity)
+ *   2. Bagi data menjadi left dan right berdasarkan split
+ *   3. Rekursi sampai stopping criteria (max depth, min samples)
+ *
+ *   Gini Impurity:
+ *     G = 1 - Σ(p_k^2) untuk setiap kelas k
+ *     G = 0 → pure (semua satu kelas)
+ *     G = 0.5 → maximally impure (binary, 50/50 split)
+ *
+ *   Analogi: Decision tree = "rangkaian pertanyaan yes/no".
+ *   Seperti dokter mendiagnosis: "Apakah demam? Ya → Apakah batuk? ..."
+ *   Setiap pertanyaan memisahkan pasien ke kelompok yang lebih spesifik.
  */
 
 #define MAX_DEPTH 10
 #define MIN_SAMPLES 2
 
 typedef struct TreeNode {
-    int feature_idx;        /* Feature yang digunakan untuk split */
-    double threshold;       /* Threshold untuk split */
-    int prediction;         /* Prediksi di leaf (kelas mayoritas) */
-    int n_samples;          /* Jumlah samples di node ini */
+    int feature_idx;
+    double threshold;
+    int prediction;
+    int n_samples;
     int is_leaf;
     struct TreeNode *left;
     struct TreeNode *right;
@@ -252,8 +322,6 @@ TreeNode *build_tree(const double *X, const int *y, int n_samples,
     int best_left_n = 0, best_right_n = 0;
 
     for (int f = 0; f < n_features; f++) {
-        /* Coba beberapa threshold (bisa dioptimize) */
-        /* Ambil semua unique values sebagai candidate */
         for (int i = 0; i < n_samples; i++) {
             double threshold = X[i * n_features + f];
 
@@ -274,7 +342,6 @@ TreeNode *build_tree(const double *X, const int *y, int n_samples,
 
             if (left_n == 0 || right_n == 0) continue;
 
-            /* Information gain */
             double left_gini = gini_impurity(left_labels, left_n);
             double right_gini = gini_impurity(right_labels, right_n);
             double weighted_gini = ((double)left_n / n_samples) * left_gini +
@@ -369,9 +436,16 @@ void tree_free(TreeNode *node) {
 }
 
 void demo_decision_tree(void) {
-    printf("=== BAGIAN 2: Decision Tree ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 2: Decision Tree                                 ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* Generate data */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Generate data
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — Generate 2D dataset:\n\n");
+
     srand(42);
     int n = 100, n_features = 2;
     double *X = (double *)malloc(n * n_features * sizeof(double));
@@ -388,35 +462,71 @@ void demo_decision_tree(void) {
             y[i] = 1;
         }
     }
+    printf("  Class 0: cluster around (2, 2)\n");
+    printf("  Class 1: cluster around (5, 5)\n\n");
 
-    /* Build tree */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Build tree
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Build Decision Tree (max_depth=%d):\n\n", MAX_DEPTH);
+
     TreeNode *root = build_tree(X, y, n, n_features, 0);
 
-    /* Print tree */
     const char *features[] = {"x1", "x2"};
-    printf("Decision Tree Structure:\n");
+    printf("  Decision Tree Structure:\n");
     tree_print(root, 0, features);
 
-    /* Test predictions */
-    printf("\nPredictions:\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Test predictions
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("\nSTEP 3 — Predictions:\n\n");
+
     double tests[][2] = {{2.0, 2.0}, {5.0, 5.0}, {3.5, 3.5}};
     for (int i = 0; i < 3; i++) {
         int pred = tree_predict(root, tests[i], n_features);
         printf("  (%.1f, %.1f) -> class %d\n", tests[i][0], tests[i][1], pred);
     }
 
-    /* Accuracy on training data */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 4: Accuracy
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("\nSTEP 4 — Accuracy on training data:\n\n");
+
     int correct = 0;
     for (int i = 0; i < n; i++) {
         int pred = tree_predict(root, &X[i * n_features], n_features);
         if (pred == y[i]) correct++;
     }
-    printf("\nTraining accuracy: %.2f%%\n", 100.0 * correct / n);
+    printf("  Training accuracy: %.2f%%\n\n", 100.0 * correct / n);
 
     tree_free(root);
     free(X);
     free(y);
-    printf("\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 2
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Decision tree = rangkaian if-else dari data.            │\n");
+    printf("│  • Gini = 0 → pure node; Gini = 0.5 → perfectly mixed.     │\n");
+    printf("│  • Split terbaik = maximize information gain.              │\n");
+    printf("│  • Stopping criteria: max_depth, min_samples, pure node.   │\n");
+    printf("│  • Prone to overfit → gunakan Random Forest!               │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Depth terlalu besar → overfit (memorize data).\n");
+    printf("   2. Depth terlalu kecil → underfit (too simple).\n");
+    printf("   3. Continuous features → perlu threshold tuning.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Training accuracy harus tinggi (>90%%).\n\n");
 }
 
 /* =========================================================================
@@ -425,48 +535,89 @@ void demo_decision_tree(void) {
  */
 
 int main(void) {
-    printf("============================================================\n");
-    printf("  FASE 4 - MODUL 3: KNN & Decision Tree\n");
-    printf("============================================================\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║                                                            ║\n");
+    printf("║     FASE 4 — MODUL 3: KNN & Decision Tree                 ║\n");
+    printf("║                                                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     demo_knn();
     demo_decision_tree();
 
-    printf("============================================================\n");
-    printf("  MODUL 3 SELESAI\n");
-    printf("============================================================\n");
-    printf("Next: 04_model_evaluation.c\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  🎉 MODUL 3 SELESAI                                        ║\n");
+    printf("╠════════════════════════════════════════════════════════════╣\n");
+    printf("║  Next: 05_optimization_performa.c                          ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n");
 
     return 0;
 }
 
 /*
  * =============================================================================
- * EXERCISE
+ * 📝 EXERCISE
  * =============================================================================
  *
- * Exercise 1: Implement weighted KNN: tetangga yang lebih dekat punya
- *             vote yang lebih besar (weight = 1/distance).
+ * ⭐ Exercise 1 — MEDIUM:
+ *     Implement weighted KNN: tetangga yang lebih dekat punya
+ *     vote yang lebih besar (weight = 1/distance).
  *
- * Exercise 2: Implement KD-Tree untuk mempercepat KNN dari O(n*d)
- *             menjadi O(log n * d). Ini krusial untuk dataset besar.
+ *     💡 HINT:
+ *       - Jangan hitung votes sederhana.
+ *       - Weighted vote = Σ(weight) per class.
+ *       - weight_i = 1 / (distance_i + epsilon).
+ *       - Lebih robust terhadap outlier.
  *
- * Exercise 3: Implement Random Forest:
- *             - Train N decision trees, masing-masing pada random subset
- *               data (bagging) dan random subset features
- *             - Prediksi = majority vote dari semua trees
+ * ⭐⭐ Exercise 2 — HARD:
+ *     Implement KD-Tree untuk mempercepat KNN dari O(n*d)
+ *     menjadi O(log n * d). Ini krusial untuk dataset besar.
  *
- * Exercise 4: Implement tree pruning (reduced error pruning):
- *             Train full tree, lalu prune node yang tidak improve
- *             accuracy pada validation set.
+ *     💡 HINT:
+ *       - Node menyimpan point dan split axis.
+ *       - Left = points[axis] <= point[axis].
+ *       - Right = points[axis] > point[axis].
+ *       - Axis = depth % n_features.
+ *       - Search: traverse tree, backtrack kalau perlu.
+ *
+ * ⭐⭐⭐ Exercise 3 — EXPERT:
+ *     Implement Random Forest:
+ *       - Train N decision trees, masing-masing pada random subset
+ *         data (bagging) dan random subset features
+ *       - Prediksi = majority vote dari semua trees
+ *
+ *     💡 HINT:
+ *       - N = 100 trees.
+ *       - Bagging = sample with replacement (bootstrap).
+ *       - Feature subset = sqrt(n_features) per split.
+ *       - Aggregasi = majority vote.
+ *       - Biasanya jauh lebih akurat dari single tree.
+ *
+ * ⭐⭐⭐ Exercise 4 — EXPERT:
+ *     Implement tree pruning (reduced error pruning):
+ *       Train full tree, lalu prune node yang tidak improve
+ *       accuracy pada validation set.
+ *
+ *     💡 HINT:
+ *       - Bottom-up pruning.
+ *       - Kalau pruning node tidak menurunkan validation accuracy,
+ *         convert ke leaf.
+ *       - Ini membuat tree lebih sederhana dan generalize lebih baik.
  *
  * =============================================================================
- * CHALLENGE: Implement Gradient Boosted Trees dari nol:
- *            1. Start dengan prediksi rata-rata
- *            2. Hitung residual
- *            3. Fit regression tree pada residual
- *            4. Add tree ke ensemble (dengan learning rate)
- *            5. Ulangi
- *            Ini adalah dasar dari XGBoost/LightGBM!
+ * 🏆 CHALLENGE (EXPERT):
+ *     Implement Gradient Boosted Trees dari nol:
+ *       1. Start dengan prediksi rata-rata
+ *       2. Hitung residual
+ *       3. Fit regression tree pada residual
+ *       4. Add tree ke ensemble (dengan learning rate)
+ *       5. Ulangi
+ *       Ini adalah dasar dari XGBoost/LightGBM!
+ *
+ *     💡 HINT:
+ *       - Initial prediction = mean(y).
+ *       - Residual = y - prediction.
+ *       - Fit regression tree (predict residual).
+ *       - Update: prediction += lr * tree_prediction.
+ *       - N_trees = 100, lr = 0.1.
  * =============================================================================
  */

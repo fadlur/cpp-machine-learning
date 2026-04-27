@@ -3,25 +3,47 @@
  * FASE 3 — MODUL 4: TEORI OPTIMISASI UNTUK ML
  * =============================================================================
  *
- * Machine Learning = Optimization.
- * Training model = mencari parameter yang minimize loss function.
+ * 🎯 TUJUAN: Memahami teori optimisasi yang mendasari training ML —
+ *            convexity, convergence, optimizer variants, saddle points,
+ *            learning rate scheduling, dan constrained optimization.
  *
- * Di modul sebelumnya kamu sudah implement gradient descent.
- * Sekarang kita pelajari TEORI di baliknya:
- * - Kapan GD pasti converge? Kapan gagal?
- * - Mengapa convex function "mudah"?
- * - Apa itu saddle point dan kenapa berbahaya di deep learning?
- * - Bagaimana constrained optimization bekerja (Lagrange multiplier)?
+ * 📋 DAFTAR ISI:
+ *   Bagian 1: Convexity ............................... [~baris 80]
+ *   Bagian 2: GD Convergence .......................... [~baris 160]
+ *   Bagian 3: Optimizer Variants ...................... [~baris 280]
+ *   Bagian 4: Saddle Points ........................... [~baris 400]
+ *   Bagian 5: Learning Rate Scheduling ................ [~baris 500]
+ *   Bagian 6: Constrained Optimization ................ [~baris 600]
+ *   Exercise & Challenge .............................. [~baris 700]
  *
- * Analogi Teknik Elektro:
- * - Optimization = tuning PID controller ke setpoint
- * - Convexity = single equilibrium point (stabil)
- * - Non-convex = multiple equilibria (bisa stuck di local min)
- * - Learning rate = proportional gain
- * - Momentum = derivative term (anticipates future)
+ * ⏱️  ESTIMASI WAKTU: 90–120 menit
+ *
+ * 🧠 ANALOGI UTAMA:
+ *   - Optimization      = "mencari titik terendah di lembah"
+ *   - Convex function   = mangkok (satu titik terendah)
+ *   - Non-convex        = pegunungan (banyak lembah, bisa stuck)
+ *   - Gradient          = "kemiringan tanah" — arah menurun tercuram
+ *   - Learning rate     = "ukuran langkah"
+ *   - Momentum          = "kecepatan berjalan" — meluncur melewati bump kecil
+ *   - Saddle point      = "punggung kuda" — naik di satu arah, turun di arah lain
+ *
+ *   Analogi Teknik Elektro:
+ *   - Optimization = tuning PID controller ke setpoint
+ *   - Convexity    = single equilibrium point (stabil)
+ *   - Non-convex   = multiple equilibria (bisa stuck di local min)
+ *   - Learning rate = proportional gain
+ *   - Momentum     = derivative term (anticipates future)
+ *
+ * 💡 KEY INSIGHT:
+ *   Machine Learning = Optimization.
+ *   Training model = mencari parameter yang minimize loss function.
  *
  * COMPILE:
- * gcc -Wall -Wextra -std=c11 -O2 -o optimization 04_optimization_theory.c -lm
+ *   gcc -Wall -Wextra -std=c11 -O2 -o optimization 04_optimization_theory.c -lm
+ *   ./optimization
+ *
+ * CHECK MEMORY:
+ *   valgrind --leak-check=full ./optimization
  *
  * =============================================================================
  */
@@ -38,34 +60,38 @@
 #endif
 
 /* =========================================================================
- * BAGIAN 1: Convexity — Kapan Optimization "Mudah"?
+ * [Bagian 1 dari 6] CONVEXITY — KAPAN OPTIMIZATION "MUDAH"?
  * =========================================================================
  *
- * Fungsi f(x) CONVEX jika:
- *   f(tx + (1-t)y) <= t*f(x) + (1-t)*f(y)  untuk semua t in [0,1]
+ * 🔄 DEFINISI CONVEX:
+ *   Fungsi f(x) CONVEX jika:
+ *     f(tx + (1-t)y) <= t*f(x) + (1-t)*f(y)  untuk semua t in [0,1]
  *
- * Artinya: garis lurus antara dua titik selalu DI ATAS grafik fungsi.
- * Visual: bentuk mangkok (bowl), bukan bentuk gunung.
+ *   Artinya: garis lurus antara dua titik selalu DI ATAS grafik fungsi.
+ *   Visual: bentuk mangkok (bowl), bukan bentuk gunung.
  *
- * Convex function:           Non-convex function:
- *   \     /                    /\    /\
- *    \   /                    /  \  /  \
- *     \_/                    /    \/    \
- *   satu minimum             banyak local minima
+ *   Convex:           Non-convex:
+ *     \     /           /\    /\
+ *      \   /           /  \  /  \
+ *       \_/           /    \/    \
+ *     satu minimum    banyak local minima
  *
- * Kenapa penting?
- * - Convex: GD PASTI menemukan global minimum
- * - Non-convex: GD bisa stuck di local minimum atau saddle point
+ * 💡 KENAPA PENTING?
+ *   - Convex: GD PASTI menemukan global minimum
+ *   - Non-convex: GD bisa stuck di local minimum atau saddle point
  *
- * ML reality:
- * - Linear/Logistic regression: CONVEX -> GD selalu converge
- * - Neural network: NON-CONVEX -> perlu tricks (momentum, Adam, dll)
+ *   ML reality:
+ *   - Linear/Logistic regression: CONVEX → GD selalu converge
+ *   - Neural network: NON-CONVEX → perlu tricks (momentum, Adam, dll)
+ *
+ *   Analogi: Mangkok convex = bola akan selalu jatuh ke dasar.
+ *            Gunung non-convex = bola bisa stuck di lembah kecil.
  */
 
-/* Test convexity secara numerik */
 typedef double (*fn_1d)(double);
 typedef double (*fn_2d)(double, double);
 
+/* Test convexity secara numerik */
 int is_convex_1d(fn_1d f, double a, double b, int n_tests) {
     srand(42);
     for (int i = 0; i < n_tests; i++) {
@@ -90,7 +116,15 @@ double f_rastrigin(double x) {                                        /* Non-con
 }
 
 void demo_convexity(void) {
-    printf("=== BAGIAN 1: Convexity ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 1: Convexity — Kapan Optimization 'Mudah'?      ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Test convexity secara numerik
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — Convexity test (numerical, range [-5, 5], 10k tests):\n\n");
 
     struct { const char *name; fn_1d f; int expected; } tests[] = {
         {"x^2",              f_quadratic,   1},
@@ -99,37 +133,64 @@ void demo_convexity(void) {
         {"rastrigin(x)",     f_rastrigin,   0},
     };
 
-    printf("Convexity test (numerical, range [-5, 5]):\n");
+    printf("  %-18s %-12s %-15s\n", "Function", "Result", "Expected");
+    printf("  %-18s %-12s %-15s\n", "--------", "------", "--------");
     for (int i = 0; i < 4; i++) {
         int result = is_convex_1d(tests[i].f, -5.0, 5.0, 10000);
-        printf("  %-18s: %s  %s\n",
+        printf("  %-18s %-12s %s\n",
                tests[i].name,
-               result ? "CONVEX    " : "NON-CONVEX",
-               result == tests[i].expected ? "" : "(UNEXPECTED!)");
+               result ? "CONVEX" : "NON-CONVEX",
+               result == tests[i].expected ? "✅" : "❌ UNEXPECTED!");
     }
 
-    printf("\nML connections:\n");
-    printf("  MSE loss (linear reg) = convex -> GD always converges\n");
-    printf("  Cross-entropy (log reg) = convex -> GD always converges\n");
-    printf("  Neural net loss = non-convex -> need Adam, lr scheduling, etc.\n\n");
+    printf("\n  💡 ML connections:\n");
+    printf("     MSE loss (linear reg)   = convex → GD always converges\n");
+    printf("     Cross-entropy (log reg) = convex → GD always converges\n");
+    printf("     Neural net loss         = non-convex → need Adam, lr scheduling\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 1
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Convex: garis antar dua titik di atas grafik.           │\n");
+    printf("│  • Convex → GD pasti converge ke global minimum.           │\n");
+    printf("│  • Non-convex → GD bisa stuck di local min / saddle.       │\n");
+    printf("│  • Linear/logistic regression = convex.                    │\n");
+    printf("│  • Neural networks = non-convex.                           │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Asumsikan non-convex convex → stuck di local min.\n");
+    printf("   2. Convexity test numerik tidak 100%% akurat.\n");
+    printf("   3. Lupa strongly convex = convergence lebih cepat.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: x^2 dan |x| harus CONVEX, sin(x) dan rastrigin NON-CONVEX.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 2: Gradient Descent Convergence
+ * [Bagian 2 dari 6] GRADIENT DESCENT CONVERGENCE
  * =========================================================================
  *
- * Convergence rate tergantung pada:
- * 1. Learning rate (step size)
- * 2. Condition number of the problem
- * 3. Convexity
+ * 🔄 CONVERGENCE RATE bergantung pada:
+ *   1. Learning rate (step size)
+ *   2. Condition number of the problem
+ *   3. Convexity
  *
- * Untuk convex + smooth (L-Lipschitz gradient):
- *   Convergence rate = O(1/T) dengan lr = 1/L
+ *   Untuk convex + smooth (L-Lipschitz gradient):
+ *     Rate = O(1/T) dengan lr = 1/L
  *
- * Untuk strongly convex + smooth:
- *   Convergence rate = O((1-mu/L)^T) = LINEAR convergence!
- *   mu = strong convexity parameter, L = smoothness
- *   Condition number kappa = L/mu (smaller = faster)
+ *   Untuk strongly convex + smooth:
+ *     Rate = O((1-mu/L)^T) = LINEAR convergence!
+ *     mu = strong convexity parameter, L = smoothness
+ *     Condition number kappa = L/mu (smaller = faster)
+ *
+ *   Analogi: Il-conditioned = lembah yang sangat panjang dan sempit.
+ *            GD akan zig-zag lambat karena gradient besar di arah sempit,
+ *            tapi kecil di arah panjang.
  */
 
 typedef struct {
@@ -154,11 +215,11 @@ void gd_1d(fn_1d f, fn_1d grad_f, double x0, double lr,
         }
 
         if (fabs(g) < 1e-8) {
-            printf("  CONVERGED at iter %d\n", i);
+            printf("  ✅ CONVERGED at iter %d\n", i);
             break;
         }
         if (isnan(x) || isinf(x)) {
-            printf("  DIVERGED at iter %d!\n", i);
+            printf("  ❌ DIVERGED at iter %d!\n", i);
             break;
         }
     }
@@ -170,49 +231,89 @@ double grad_rastrigin(double x) {
     return 2.0 * x + 10.0 * 2.0 * M_PI * sin(2.0 * M_PI * x);
 }
 
-/* Rosenbrock-like 1D: f(x) = (1-x)^2 + 100*(x^2 - x)^2 simplified */
+/* Ill-conditioned: f(x) = (x-1)^2 + 100*x^2 */
 double f_illcond(double x) { return (x - 1) * (x - 1) + 100 * x * x; }
 double grad_illcond(double x) { return 2 * (x - 1) + 200 * x; }
 
 void demo_convergence(void) {
-    printf("=== BAGIAN 2: GD Convergence ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 2: Gradient Descent Convergence                  ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* Case 1: Convex, well-conditioned */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Case 1: Convex, well-conditioned
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — Convex, well-conditioned (x^2):\n\n");
     gd_1d(f_quadratic, grad_quadratic, 5.0, 0.1, 50, "x^2 (convex, easy)");
 
-    /* Case 2: Convex, ill-conditioned */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Case 2: Convex, ill-conditioned
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Convex, ill-conditioned ((x-1)^2 + 100x^2):\n\n");
     gd_1d(f_illcond, grad_illcond, 0.0, 0.001, 50,
           "(x-1)^2 + 100x^2 (convex, ill-conditioned)");
 
-    /* Case 3: Non-convex, can get stuck */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Case 3: Non-convex, can get stuck
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 3 — Non-convex (rastrigin):\n\n");
     gd_1d(f_rastrigin, grad_rastrigin, 3.5, 0.001, 50, "rastrigin (non-convex)");
 
-    /* Case 4: Learning rate terlalu besar -> diverge */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Case 4: Learning rate too large
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 4 — Learning rate TOO LARGE:\n\n");
     gd_1d(f_quadratic, grad_quadratic, 5.0, 1.5, 20, "x^2 (lr TOO LARGE)");
 
-    printf("Key takeaways:\n");
-    printf("  1. Convex + good lr = selalu converge\n");
-    printf("  2. Ill-conditioned = perlu lr kecil = lambat\n");
-    printf("  3. Non-convex = bisa stuck di local minimum\n");
-    printf("  4. lr terlalu besar = oscillate/diverge\n\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 2
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Convex + good lr = selalu converge.                     │\n");
+    printf("│  • Ill-conditioned = perlu lr kecil = lambat.              │\n");
+    printf("│  • Non-convex = bisa stuck di local minimum.               │\n");
+    printf("│  • lr terlalu besar = oscillate/diverge.                   │\n");
+    printf("│  • Condition number kappa = L/mu (kecil = cepat).          │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. lr tetap besar di akhir training → oscillate.\n");
+    printf("   2. lr terlalu kecil di awal → stuck lama.\n");
+    printf("   3. Ignore condition number → blame optimizer padahal masalah landscape.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: x^2 harus converge, lr=1.5 harus diverge.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 3: Optimizer Variants
+ * [Bagian 3 dari 6] OPTIMIZER VARIANTS
  * =========================================================================
  *
- * Vanilla GD punya kelemahan. Optimizer modern memperbaiki ini:
+ * 🔄 VANILLA GD punya kelemahan. Optimizer modern memperbaiki ini:
  *
- * Problem -> Solution:
- * - Oscillation -> Momentum (dampens oscillations)
- * - Same lr for all params -> AdaGrad (adaptive per-parameter lr)
- * - AdaGrad lr shrinks -> RMSProp (moving average, doesn't shrink to 0)
- * - Best of both -> Adam (momentum + adaptive lr)
+ *   Problem              → Solution
+ *   ------------------    ------------------
+ *   Oscillation          → Momentum (dampens oscillations)
+ *   Same lr all params   → AdaGrad (adaptive per-parameter lr)
+ *   AdaGrad lr shrinks   → RMSProp (moving average, tidak shrink ke 0)
+ *   Best of both         → Adam (momentum + adaptive lr)
  *
- * Analogi Control Theory:
- * - Vanilla GD = P-controller (proportional only)
- * - Momentum   = PD-controller (proportional + derivative)
- * - Adam       = adaptive PID
+ *   Analogi Control Theory:
+ *   - Vanilla GD = P-controller (proportional only)
+ *   - Momentum   = PD-controller (proportional + derivative)
+ *   - Adam       = adaptive PID
+ *
+ * 💡 ROSENBROCK FUNCTION:
+ *   f(x,y) = (1-x)^2 + 100*(y-x^2)^2
+ *   Minimum at (1, 1), f(1,1) = 0
+ *   Sangat ill-conditioned — benchmark klasik untuk optimizer.
  */
 
 typedef struct {
@@ -255,9 +356,7 @@ void adam_step(AdamState *s, const double *grads,
     }
 }
 
-/* 2D loss function: Rosenbrock - sangat ill-conditioned */
-/* f(x,y) = (1-x)^2 + 100*(y-x^2)^2 */
-/* Minimum at (1, 1) */
+/* Rosenbrock - sangat ill-conditioned, minimum at (1, 1) */
 double rosenbrock(double x, double y) {
     return (1 - x) * (1 - x) + 100 * (y - x * x) * (y - x * x);
 }
@@ -268,16 +367,24 @@ void rosenbrock_grad(double x, double y, double *dx, double *dy) {
 }
 
 void demo_optimizers(void) {
-    printf("=== BAGIAN 3: Optimizer Variants ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 3: Optimizer Variants                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    double x0 = -1.0, y0 = -1.0;  /* Starting point */
+    double x0 = -1.0, y0 = -1.0;
     int max_iter = 5000;
 
-    printf("Rosenbrock function: f(x,y) = (1-x)^2 + 100*(y-x^2)^2\n");
-    printf("Minimum at (1, 1), f(1,1) = 0\n");
-    printf("Start: (%.1f, %.1f), f = %.2f\n\n", x0, y0, rosenbrock(x0, y0));
+    printf("STEP 1 — Benchmark: Rosenbrock function\n\n");
+    printf("  f(x,y) = (1-x)^2 + 100*(y-x^2)^2\n");
+    printf("  Minimum at (1, 1), f(1,1) = 0\n");
+    printf("  Start: (%.1f, %.1f), f = %.2f\n\n", x0, y0, rosenbrock(x0, y0));
 
-    /* === Vanilla GD === */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Vanilla GD
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Compare optimizers (5000 iter):\n\n");
+
     {
         double x = x0, y = y0, lr = 0.001;
         for (int i = 0; i < max_iter; i++) {
@@ -291,7 +398,7 @@ void demo_optimizers(void) {
                x, y, rosenbrock(x, y));
     }
 
-    /* === Momentum === */
+    /* Momentum */
     {
         double x = x0, y = y0, lr = 0.001, beta = 0.9;
         double vx = 0, vy = 0;
@@ -308,7 +415,7 @@ void demo_optimizers(void) {
                x, y, rosenbrock(x, y));
     }
 
-    /* === Adam === */
+    /* Adam */
     {
         AdamState s = adam_init(2);
         s.x[0] = x0;
@@ -324,7 +431,7 @@ void demo_optimizers(void) {
         adam_free(&s);
     }
 
-    /* === Adam with smaller lr for stability === */
+    /* Adam with smaller lr */
     {
         AdamState s = adam_init(2);
         s.x[0] = x0;
@@ -340,40 +447,74 @@ void demo_optimizers(void) {
         adam_free(&s);
     }
 
-    printf("\n");
-    printf("Adam biasanya converge paling baik karena:\n");
-    printf("  1. Momentum: melewati local bumps\n");
-    printf("  2. Adaptive lr: setiap parameter punya lr sendiri\n");
-    printf("  3. Bias correction: stabil di awal training\n\n");
+    printf("\n  💡 Adam biasanya converge paling baik karena:\n");
+    printf("     1. Momentum: melewati local bumps\n");
+    printf("     2. Adaptive lr: setiap parameter punya lr sendiri\n");
+    printf("     3. Bias correction: stabil di awal training\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 3
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Vanilla GD = simplest, tapi lambat di ill-conditioned.  │\n");
+    printf("│  • Momentum = velocity accumulation, melewati bump kecil.  │\n");
+    printf("│  • Adam = momentum + adaptive lr + bias correction.        │\n");
+    printf("│  • Adam lr biasanya 10x lebih besar dari vanilla GD.       │\n");
+    printf("│  • Default Adam: beta1=0.9, beta2=0.999, eps=1e-8.         │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Adam lr terlalu besar → diverge.\n");
+    printf("   2. Lupa bias correction → unstable di awal.\n");
+    printf("   3. Adam tidak selalu terbaik — SGD + momentum bisa generalize lebih baik.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Adam harus converge lebih baik dari vanilla GD.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 4: Saddle Points & Non-Convex Landscape
+ * [Bagian 4 dari 6] SADDLE POINTS & NON-CONVEX LANDSCAPE
  * =========================================================================
  *
- * Di high-dimensional space (neural networks punya jutaan params):
- * - Local minima JARANG menjadi masalah (loss-nya mirip global min)
- * - Saddle points adalah masalah UTAMA!
+ * 🔄 DI HIGH-DIMENSIONAL SPACE (neural networks punya jutaan params):
+ *   - Local minima JARANG menjadi masalah (loss-nya mirip global min)
+ *   - Saddle points adalah masalah UTAMA!
  *
- * Saddle point: gradient = 0, tapi bukan minimum maupun maximum.
- * Seperti pelana kuda (naik di satu arah, turun di arah lain).
+ *   Saddle point: gradient = 0, tapi bukan minimum maupun maximum.
+ *   Seperti pelana kuda (naik di satu arah, turun di arah lain).
  *
- * f(x,y) = x^2 - y^2  => saddle point at (0,0)
- *   grad = (2x, -2y) = 0 at origin
- *   tapi bukan minimum (turun di arah y)
+ *   f(x,y) = x^2 - y^2  => saddle point at (0,0)
+ *     grad = (2x, -2y) = 0 at origin
+ *     tapi bukan minimum (turun di arah y)
+ *
+ *   Analogi: Saddle point = puncak gunung di satu arah, dasar lembah di arah lain.
+ *            GD bisa stuck karena gradient ≈ 0.
  */
 
 void demo_saddle_points(void) {
-    printf("=== BAGIAN 4: Saddle Points ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 4: Saddle Points & Non-Convex Landscape          ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* f(x,y) = x^2 - y^2 */
-    printf("f(x,y) = x^2 - y^2\n");
-    printf("Gradient = (2x, -2y)\n");
-    printf("At (0,0): grad = (0,0) -> critical point!\n");
-    printf("Tapi: naik di arah x, turun di arah y -> SADDLE POINT\n\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Contoh saddle point f(x,y) = x^2 - y^2
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — Saddle point: f(x,y) = x^2 - y^2\n\n");
 
-    /* GD dari berbagai starting points */
-    printf("GD trajectories (lr=0.1, 20 steps):\n");
+    printf("  Gradient = (2x, -2y)\n");
+    printf("  At (0,0): grad = (0,0) → critical point!\n");
+    printf("  Tapi: naik di arah x, turun di arah y → SADDLE POINT\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: GD trajectories dari berbagai starting points
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — GD trajectories (lr=0.1, 20 steps):\n\n");
+
     double starts[][2] = {
         { 0.01,  0.01},  /* Near saddle */
         { 0.01, -0.01},
@@ -381,6 +522,9 @@ void demo_saddle_points(void) {
         { 0.5,   1.0 },
     };
     int n_starts = 4;
+
+    printf("  %-20s %-30s %-12s\n", "Start", "End", "f(end)");
+    printf("  %-20s %-30s %-12s\n", "-----", "---", "------");
 
     for (int s = 0; s < n_starts; s++) {
         double x = starts[s][0], y = starts[s][1];
@@ -392,50 +536,77 @@ void demo_saddle_points(void) {
             y -= 0.1 * dy;
         }
 
-        printf("  Start (%.2f, %.2f) -> End (%.4f, %.4f), f=%.4f\n",
+        printf("  (%.2f, %.2f)        -> (%.4f, %.4f)      %.4f\n",
                starts[s][0], starts[s][1], x, y, x*x - y*y);
     }
 
-    printf("\nPerhatikan: GD bisa stuck dekat saddle point!\n");
-    printf("y diverge (turun ke -inf) karena gradient mendorong menjauhi saddle.\n\n");
+    printf("\n  ⚠️  Perhatikan: GD bisa stuck dekat saddle point!\n");
+    printf("     y diverge (turun ke -inf) karena gradient mendorong menjauhi saddle.\n\n");
 
-    /* Hessian analysis */
-    printf("--- Hessian Analysis ---\n");
-    printf("Hessian H = [[d2f/dx2, d2f/dxdy],\n");
-    printf("              [d2f/dydx, d2f/dy2 ]]\n\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Hessian analysis
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 3 — Hessian Analysis:\n\n");
 
-    printf("Untuk f(x,y) = x^2 - y^2:\n");
-    printf("  H = [[2,  0],\n");
-    printf("        [0, -2]]\n\n");
-    printf("Eigenvalues: +2, -2\n");
-    printf("  Positif dan negatif -> SADDLE POINT (indefinite)\n\n");
+    printf("  Hessian H = [[d2f/dx2, d2f/dxdy],\n");
+    printf("               [d2f/dydx, d2f/dy2 ]]\n\n");
 
-    printf("Classification of critical points:\n");
-    printf("  All eigenvalues > 0  -> LOCAL MINIMUM (convex at point)\n");
-    printf("  All eigenvalues < 0  -> LOCAL MAXIMUM (concave at point)\n");
-    printf("  Mixed signs          -> SADDLE POINT\n");
-    printf("  Any eigenvalue = 0   -> DEGENERATE (inconclusive)\n\n");
+    printf("  Untuk f(x,y) = x^2 - y^2:\n");
+    printf("    H = [[2,  0],\n");
+    printf("         [0, -2]]\n\n");
+    printf("  Eigenvalues: +2, -2\n");
+    printf("    Positif dan negatif → SADDLE POINT (indefinite)\n\n");
 
-    printf("Di neural network (jutaan params):\n");
-    printf("  Ratio saddle points vs local min meningkat eksponensial\n");
-    printf("  dengan dimensi. Di 1M params, hampir semua critical points\n");
-    printf("  adalah saddle points, bukan local minima.\n");
-    printf("  Adam/momentum membantu escape saddle points.\n\n");
+    printf("  Classification of critical points:\n");
+    printf("    All eigenvalues > 0  → LOCAL MINIMUM (convex at point)\n");
+    printf("    All eigenvalues < 0  → LOCAL MAXIMUM (concave at point)\n");
+    printf("    Mixed signs          → SADDLE POINT\n");
+    printf("    Any eigenvalue = 0   → DEGENERATE (inconclusive)\n\n");
+
+    printf("  💡 Di neural network (jutaan params):\n");
+    printf("     Ratio saddle points vs local min meningkat eksponensial\n");
+    printf("     dengan dimensi. Di 1M params, hampir semua critical points\n");
+    printf("     adalah saddle points, bukan local minima.\n");
+    printf("     Adam/momentum membantu escape saddle points.\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 4
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Saddle point: gradient = 0, tapi bukan min/max.         │\n");
+    printf("│  • High-dim: saddle points >> local minima.                │\n");
+    printf("│  • Momentum/Adam membantu escape saddle points.            │\n");
+    printf("│  • Hessian eigenvalues menentukan jenis critical point.    │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. GD tanpa momentum → stuck di saddle.\n");
+    printf("   2. Lupa high-dim behavior berbeda dari low-dim.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Start (0.01, 0.01) harus diverge di y.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 5: Learning Rate Scheduling
+ * [Bagian 5 dari 6] LEARNING RATE SCHEDULING
  * =========================================================================
  *
- * Fixed learning rate jarang optimal:
- * - Awal training: lr besar -> explore loss landscape
- * - Akhir training: lr kecil -> fine-tune ke minimum
+ * 🔄 FIXED LEARNING RATE jarang optimal:
+ *   - Awal training: lr besar → explore loss landscape
+ *   - Akhir training: lr kecil → fine-tune ke minimum
  *
- * Common schedules:
- * 1. Step decay: lr *= 0.1 setiap N epochs
- * 2. Exponential decay: lr *= decay_rate setiap step
- * 3. Cosine annealing: lr follows cosine curve
- * 4. Warm-up + decay: mulai kecil, naik, lalu turun
+ *   Common schedules:
+ *   1. Step decay: lr *= 0.1 setiap N epochs
+ *   2. Exponential decay: lr *= decay_rate setiap step
+ *   3. Cosine annealing: lr follows cosine curve
+ *   4. Warm-up + decay: mulai kecil, naik, lalu turun
+ *
+ *   Analogi: Warm-up = mobil pelan-pelan saat start, lalu gas,
+ *            lalu rem pelan-pelan saat mendekati tujuan.
  */
 
 double lr_constant(double base_lr, int step, int total_steps) {
@@ -445,7 +616,6 @@ double lr_constant(double base_lr, int step, int total_steps) {
 
 double lr_step_decay(double base_lr, int step, int total_steps) {
     (void)total_steps;
-    /* Decay by 10x every 30% of training */
     int decay_every = total_steps / 3;
     if (decay_every == 0) decay_every = 1;
     int n_decays = step / decay_every;
@@ -475,7 +645,9 @@ double lr_warmup_cosine(double base_lr, int step, int total_steps) {
 }
 
 void demo_lr_scheduling(void) {
-    printf("=== BAGIAN 5: Learning Rate Scheduling ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 5: Learning Rate Scheduling                      ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     int total = 100;
     double base_lr = 0.01;
@@ -491,6 +663,12 @@ void demo_lr_scheduling(void) {
         {"Warmup+Cosine",  lr_warmup_cosine},
     };
 
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Visualisasi LR schedules
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — LR schedules (base_lr=%.3f, total_steps=%d):\n\n", base_lr, total);
+
     for (int s = 0; s < 5; s++) {
         printf("--- %s ---\n", schedules[s].name);
         for (int step = 0; step < total; step += total / 10) {
@@ -505,14 +683,21 @@ void demo_lr_scheduling(void) {
         printf("\n");
     }
 
-    printf("Warmup+Cosine paling populer di modern deep learning karena:\n");
-    printf("  - Warmup: stabilkan training di awal (weights masih random)\n");
-    printf("  - Cosine decay: smooth convergence, no need to tune decay steps\n\n");
+    printf("  💡 Warmup+Cosine paling populer di modern deep learning karena:\n");
+    printf("     - Warmup: stabilkan training di awal (weights masih random)\n");
+    printf("     - Cosine decay: smooth convergence, no need to tune decay steps\n\n");
 
-    /* Demonstrasi efek pada optimization */
-    printf("--- Efek pada Rosenbrock optimization ---\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Efek pada optimization (Rosenbrock)
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Efek pada Rosenbrock optimization:\n\n");
+
     double x0 = -1.0, y0 = -1.0;
     int max_iter = 2000;
+
+    printf("  %-16s %-30s %-12s\n", "Schedule", "Final (x, y)", "f(x,y)");
+    printf("  %-16s %-30s %-12s\n", "--------", "------------", "------");
 
     for (int s = 0; s < 5; s++) {
         AdamState adam = adam_init(2);
@@ -526,39 +711,63 @@ void demo_lr_scheduling(void) {
             adam_step(&adam, grads, lr, 0.9, 0.999, 1e-8);
         }
 
-        printf("  %-16s: (%.4f, %.4f) f=%.6f\n",
+        printf("  %-16s (%.4f, %.4f)      %.6f\n",
                schedules[s].name,
                adam.x[0], adam.x[1], rosenbrock(adam.x[0], adam.x[1]));
         adam_free(&adam);
     }
     printf("\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 5
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Fixed lr jarang optimal.                                │\n");
+    printf("│  • Step decay: manual, perlu tune.                         │\n");
+    printf("│  • Cosine: smooth, less hyperparameters.                   │\n");
+    printf("│  • Warmup+Cosine: paling populer saat ini.                 │\n");
+    printf("│  • LR schedule bisa membuat perbedaan besar pada hasil.    │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Warmup terlalu pendek → unstable awal training.\n");
+    printf("   2. Decay terlalu cepat → stuck di suboptimal.\n");
+    printf("   3. Lupa adjust schedule saat transfer learning.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Cosine/Warmup harus converge lebih baik dari constant.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 6: Constrained Optimization & Lagrange Multipliers
+ * [Bagian 6 dari 6] CONSTRAINED OPTIMIZATION & LAGRANGE MULTIPLIERS
  * =========================================================================
  *
- * Kadang kita ingin minimize f(x) SUBJECT TO constraint g(x) = 0.
+ * 🔄 KADANG kita ingin minimize f(x) SUBJECT TO constraint g(x) = 0.
  *
- * Contoh di ML:
- * - SVM: minimize ||w||^2 subject to margin constraints
- * - Normalization: ||x|| = 1
- * - Probabilitas: sum(p_i) = 1
+ *   Contoh di ML:
+ *   - SVM: minimize ||w||^2 subject to margin constraints
+ *   - Normalization: ||x|| = 1
+ *   - Probabilitas: sum(p_i) = 1
  *
- * Lagrange multiplier:
- *   L(x, lambda) = f(x) + lambda * g(x)
- *   Solve: dL/dx = 0 dan dL/dlambda = 0
+ *   Lagrange multiplier:
+ *     L(x, lambda) = f(x) + lambda * g(x)
+ *     Solve: dL/dx = 0 dan dL/dlambda = 0
  *
- * Analogi: constraint = feedback dari sensor yang memaksa sistem
- *          tetap pada operating region tertentu.
+ *   Analogi: constraint = feedback dari sensor yang memaksa sistem
+ *            tetap pada operating region tertentu.
  */
 
 void demo_constrained(void) {
-    printf("=== BAGIAN 6: Constrained Optimization ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 6: Constrained Optimization                      ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /*
-     * Problem: minimize f(x,y) = x + y
-     *          subject to x^2 + y^2 = 1  (on unit circle)
+    /* ═══════════════════════════════════════════════════════════════════════
+     * Problem: minimize f(x,y) = x + y subject to x^2 + y^2 = 1
+     * ═══════════════════════════════════════════════════════════════════════
      *
      * Lagrangian: L = x + y + lambda*(x^2 + y^2 - 1)
      *
@@ -568,24 +777,33 @@ void demo_constrained(void) {
      *
      * From first two: x = y
      * Substitute: 2*x^2 = 1  =>  x = -1/sqrt(2)  (minimum)
-     *                              x = +1/sqrt(2)  (maximum)
      */
 
     double x_min = -1.0 / sqrt(2.0);
     double y_min = -1.0 / sqrt(2.0);
 
-    printf("Problem: minimize f(x,y) = x + y\n");
-    printf("         subject to x^2 + y^2 = 1\n\n");
+    printf("STEP 1 — Problem: minimize f(x,y) = x + y\n");
+    printf("                    subject to x^2 + y^2 = 1\n\n");
 
-    printf("Analytical solution (Lagrange multiplier):\n");
-    printf("  x* = y* = -1/sqrt(2) = %.6f\n", x_min);
-    printf("  f(x*,y*) = %.6f\n", x_min + y_min);
-    printf("  Constraint: x^2 + y^2 = %.6f (= 1, satisfied)\n\n", x_min*x_min + y_min*y_min);
+    printf("  Analytical solution (Lagrange multiplier):\n");
+    printf("    x* = y* = -1/sqrt(2) = %.6f\n", x_min);
+    printf("    f(x*,y*) = %.6f\n", x_min + y_min);
+    printf("    Constraint: x^2 + y^2 = %.6f (= 1, satisfied)\n\n",
+           x_min*x_min + y_min*y_min);
 
-    /* Projected gradient descent: alternatif numerik */
-    printf("--- Projected Gradient Descent (numerical) ---\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Projected Gradient Descent (numerical)
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Projected Gradient Descent (numerical):\n\n");
+
     double x = 1.0, y = 0.0;  /* Start on constraint */
     double lr = 0.1;
+
+    printf("  %-8s %-14s %-14s %-12s %-12s\n",
+           "Iter", "x", "y", "f(x,y)", "constraint");
+    printf("  %-8s %-14s %-14s %-12s %-12s\n",
+           "----", "-", "-", "------", "----------");
 
     for (int i = 0; i < 50; i++) {
         /* Gradient of f */
@@ -603,21 +821,34 @@ void demo_constrained(void) {
         }
 
         if (i < 5 || i == 49) {
-            printf("  iter %2d: (%.6f, %.6f) f=%.6f constraint=%.6f\n",
+            printf("  %-8d %-14.6f %-14.6f %-12.6f %-12.6f\n",
                    i, x, y, x + y, x * x + y * y);
         }
     }
 
-    printf("\nProjected GD converged to (%.6f, %.6f), match analytical!\n\n",
+    printf("\n  ✅ Projected GD converged to (%.6f, %.6f), match analytical!\n\n",
            x, y);
 
-    printf("Constrained optimization di ML:\n");
-    printf("  SVM: minimize ||w||^2 s.t. y_i*(w.x_i+b) >= 1\n");
-    printf("  -> Solved via dual problem (Lagrange multipliers = support vectors)\n");
-    printf("  Weight clipping (WGAN): ||w|| <= c\n");
-    printf("  -> Project w to [-c, c] after each step\n");
-    printf("  Probability simplex: sum(p) = 1, p >= 0\n");
-    printf("  -> Softmax is a differentiable projection!\n\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 6
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Constrained opt = minimize f(x) s.t. g(x) = 0.          │\n");
+    printf("│  • Lagrange: L(x,lambda) = f(x) + lambda*g(x).             │\n");
+    printf("│  • Projected GD = gradient step + projection ke feasible.  │\n");
+    printf("│  • SVM = constrained optimization (support vectors =       │\n");
+    printf("│    Lagrange multipliers).                                  │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Projection tidak exact → constraint violated.\n");
+    printf("   2. Lagrange multiplier sulit di high-dim → gunakan augmented Lagrangian.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: x dan y harus mendekati -1/sqrt(2) ≈ -0.707.\n\n");
 }
 
 /* =========================================================================
@@ -626,9 +857,11 @@ void demo_constrained(void) {
  */
 
 int main(void) {
-    printf("============================================================\n");
-    printf("  FASE 3 - MODUL 4: Teori Optimisasi untuk ML\n");
-    printf("============================================================\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║                                                            ║\n");
+    printf("║     FASE 3 — MODUL 4: Teori Optimisasi untuk ML           ║\n");
+    printf("║                                                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     srand(42);
 
@@ -639,45 +872,83 @@ int main(void) {
     demo_lr_scheduling();
     demo_constrained();
 
-    printf("============================================================\n");
-    printf("  MODUL 4 SELESAI\n");
-    printf("============================================================\n");
-    printf("Next: 05_information_theory.c\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  🎉 MODUL 4 SELESAI                                        ║\n");
+    printf("╠════════════════════════════════════════════════════════════╣\n");
+    printf("║  Next: 05_information_theory.c                             ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n");
 
     return 0;
 }
 
 /*
  * =============================================================================
- * EXERCISE
+ * 📝 EXERCISE
  * =============================================================================
  *
- * Exercise 1: Implement Nesterov Accelerated Gradient (NAG):
- *             v = beta * v - lr * grad(x + beta * v)
- *             x = x + v
- *             Bandingkan konvergensi dengan vanilla momentum pada Rosenbrock.
+ * ⭐ Exercise 1 — MEDIUM:
+ *     Implement Nesterov Accelerated Gradient (NAG):
+ *       v = beta * v - lr * grad(x + beta * v)
+ *       x = x + v
+ *     Bandingkan konvergensi dengan vanilla momentum pada Rosenbrock.
  *
- * Exercise 2: Implement line search (backtracking) untuk otomatis pilih lr:
- *             Mulai dari lr besar, kurangi sampai Armijo condition terpenuhi:
- *             f(x - lr*grad) <= f(x) - c * lr * ||grad||^2
- *             Test pada Rosenbrock function.
+ *     💡 HINT:
+ *       - NAG = look ahead before computing gradient.
+ *       - x_lookahead = x + beta * v.
+ *       - grad = compute_gradient(x_lookahead).
+ *       - v = beta * v - lr * grad.
+ *       - x = x + v.
+ *       - Biasanya converge lebih cepat dari vanilla momentum.
  *
- * Exercise 3: Implement L-BFGS optimizer:
- *             Approximation second-order yang efisien.
- *             Simpan m pairs dari (s_k, y_k) untuk approx inverse Hessian.
- *             Bandingkan jumlah iterasi vs GD pada quadratic function.
+ * ⭐⭐ Exercise 2 — MEDIUM:
+ *     Implement line search (backtracking) untuk otomatis pilih lr:
+ *       Mulai dari lr besar, kurangi sampai Armijo condition terpenuhi:
+ *       f(x - lr*grad) <= f(x) - c * lr * ||grad||^2
+ *       Test pada Rosenbrock function.
  *
- * Exercise 4: Implement gradient descent dengan constraint:
- *             minimize x^2 + y^2 subject to x + y >= 1
- *             Gunakan projected gradient descent.
- *             Visualisasi trajectory.
+ *     💡 HINT:
+ *       - c biasanya 1e-4.
+ *       - rho = 0.5 (shrink factor).
+ *       - lr = lr * rho sampai condition terpenuhi.
+ *       - Max 50 iterations untuk line search.
+ *
+ * ⭐⭐⭐ Exercise 3 — HARD:
+ *     Implement L-BFGS optimizer:
+ *       Approximation second-order yang efisien.
+ *       Simpan m pairs dari (s_k, y_k) untuk approx inverse Hessian.
+ *       Bandingkan jumlah iterasi vs GD pada quadratic function.
+ *
+ *     💡 HINT:
+ *       - s_k = x_{k+1} - x_k.
+ *       - y_k = grad_{k+1} - grad_k.
+ *       - rho_k = 1 / (y_k^T s_k).
+ *       - Two-loop recursion untuk compute search direction.
+ *       - m biasanya 10-20.
+ *
+ * ⭐⭐⭐ Exercise 4 — HARD:
+ *     Implement gradient descent dengan constraint:
+ *       minimize x^2 + y^2 subject to x + y >= 1
+ *       Gunakan projected gradient descent.
+ *       Visualisasi trajectory.
+ *
+ *     💡 HINT:
+ *       - Gradient step: x = x - lr * grad.
+ *       - Projection: kalau x + y < 1, project ke garis x + y = 1.
+ *       - Cara: x = x - 0.5*(x+y-1), y = y - 0.5*(x+y-1).
  *
  * =============================================================================
- * CHALLENGE: Implement Bayesian Optimization:
- *            - Surrogate model: Gaussian Process
- *            - Acquisition function: Expected Improvement
- *            - Gunakan untuk tune hyperparameters (lr, regularization)
- *              dari model linear regression di Fase 4.
- *            Ini cara modern untuk hyperparameter tuning!
+ * 🏆 CHALLENGE (EXPERT):
+ *     Implement Bayesian Optimization:
+ *       - Surrogate model: Gaussian Process
+ *       - Acquisition function: Expected Improvement
+ *       - Gunakan untuk tune hyperparameters (lr, regularization)
+ *         dari model linear regression di Fase 4.
+ *       Ini cara modern untuk hyperparameter tuning!
+ *
+ *     💡 HINT:
+ *       - GP prior: f ~ N(0, K).
+ *       - After observing (x_i, y_i), update posterior.
+ *       - EI(x) = E[max(0, f(x) - f_best)].
+ *       - Optimize EI untuk pilih next point.
  * =============================================================================
  */

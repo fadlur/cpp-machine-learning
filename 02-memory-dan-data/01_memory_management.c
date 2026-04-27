@@ -3,21 +3,44 @@
  * FASE 2 — MODUL 1: MEMORY MANAGEMENT UNTUK ML
  * =============================================================================
  *
- * Memory management di C adalah skill KRITIS untuk ML karena:
- * - Model ML bisa pakai memory GB-an (weight, gradient, dataset)
- * - Memory leak = server kamu kehabisan RAM setelah beberapa jam
- * - Memory layout = perbedaan 10-100x kecepatan (cache effects)
+ * 🎯 TUJUAN: Menguasai alokasi, de-alokasi, dan layout memory di C —
+ *            karena di ML kita manage SETIAP byte secara manual.
  *
- * Analogi Backend:
- * - Bayangkan database connection pool - kamu manage koneksi secara manual
- * - Di C, kamu manage SETIAP byte memory secara manual
- * - Memory leak di server = degradasi performa over time
+ * 📋 DAFTAR ISI:
+ *   Bagian 1: Stack vs Heap Memory ..................... [~baris 70]
+ *   Bagian 2: Common Memory Bugs ....................... [~baris 180]
+ *   Bagian 3: Memory Pool — Custom Allocator ........... [~baris 320]
+ *   Bagian 4: RAII Pattern — Tensor Struct ............. [~baris 480]
+ *   Exercise & Challenge ............................... [~baris 630]
+ *
+ * ⏱️  ESTIMASI WAKTU: 60–90 menit
+ *
+ * 🧠 ANALOGI UTAMA:
+ *   - Stack       = meja kerja kecil (cepat, otomatis, terbatas ~8MB)
+ *   - Heap        = gudang besar (manual, fleksibel, hanya dibatasi RAM)
+ *   - malloc      = sewa gudang
+ *   - free        = kembalikan sewa gudang
+ *   - Memory pool = sewa gudang BESAR sekali, lalu bagi-bagi sendiri
+ *   - RAII        = kontrak: siapa yang sewa, dia yang bersihkan
+ *
+ *   Analogi Backend:
+ *   - malloc/free = database connection open/close — manual, bisa leak
+ *   - Memory pool = connection pool — alokasi sekali, reuse berkali-kali
+ *   - Valgrind    = monitoring tool yang mendeteksi resource leak
+ *
+ *   Analogi Teknik Elektro:
+ *   - Stack       = register file (cepat, terbatas, hardware-managed)
+ *   - Heap        = external RAM (besar, manual, DMA-managed)
+ *   - Memory pool = pre-allocated DMA buffer — avoid alloc overhead di ISR
  *
  * COMPILE:
- * gcc -Wall -Wextra -std=c11 -g -o memory 01_memory_management.c -lm
- * valgrind --leak-check=full --show-leak-kinds=all ./memory
+ *   gcc -Wall -Wextra -std=c11 -g -o memory 01_memory_management.c -lm
+ *   ./memory
  *
- * -g flag = debug info, penting untuk valgrind
+ * CHECK MEMORY (WAJIB!):
+ *   valgrind --leak-check=full --show-leak-kinds=all ./memory
+ *
+ *   Flag -g = debug info, penting untuk valgrind menunjukkan line number.
  *
  * =============================================================================
  */
@@ -29,185 +52,310 @@
 #include <time.h>
 
 /* =========================================================================
- * BAGIAN 1: Stack vs Heap Memory
+ * [Bagian 1 dari 4] STACK VS HEAP MEMORY
  * =========================================================================
  *
- * STACK:
- * - Otomatis, cepat
- * - Ukuran terbatas (default ~8MB di Linux)
- * - LIFO (Last In, First Out)
- * - Variabel local, function parameters
+ * 📊 PERBANDINGAN STACK vs HEAP:
  *
- * HEAP:
- * - Manual (malloc/free), lebih lambat
- * - Ukuran hanya dibatasi RAM
- * - Bisa diakses dari mana saja lewat pointer
- * - Dataset, model weights, buffer
+ *   ┌─────────────────┬─────────────────┬─────────────────────────────┐
+ *   │   Aspek         │     STACK       │         HEAP                │
+ *   ├─────────────────┼─────────────────┼─────────────────────────────┤
+ *   │ Management      │ Otomatis        │ Manual (malloc/free)        │
+ *   │ Kecepatan       │ Sangat cepat    │ Lebih lambat                │
+ *   │ Ukuran          │ ~8MB default    │ Hanya dibatasi RAM          │
+ *   │ Scope           │ Function local  │ Global (sampai free)        │
+ *   │ Fragmentasi     │ Tidak ada       │ Bisa terjadi                │
+ *   │ Use case        │ Variabel lokal  │ Dataset, model, buffer      │
+ *   └─────────────────┴─────────────────┴─────────────────────────────┘
  *
- *  Memory Layout:
- *  +------------------+  High Address
- *  |     Stack        |  <- local variables, function calls
- *  |   (grows down)   |
- *  +------------------+
- *  |        |         |
- *  |        v         |
- *  |                  |
- *  |        ^         |
- *  |        |         |
- *  +------------------+
- *  |     Heap         |  <- malloc, dynamic data
- *  |   (grows up)     |
- *  +------------------+
- *  |   BSS/Data       |  <- global variables
- *  +------------------+
- *  |     Text         |  <- program code
- *  +------------------+  Low Address
+ * 🏗️ MEMORY LAYOUT PROSES:
+ *
+ *   High Address
+ *   ┌──────────────────┐
+ *   │      Stack       │  ← local variables, function calls (grows DOWN)
+ *   │   (grows down)   │
+ *   ├──────────────────┤
+ *   │                  │
+ *   │       ·          │  ← Free space (heap bisa expand ke sini)
+ *   │       ·          │
+ *   │                  │
+ *   ├──────────────────┤
+ *   │      Heap        │  ← malloc, dynamic data (grows UP)
+ *   │   (grows up)     │
+ *   ├──────────────────┤
+ *   │   BSS Segment    │  ← global uninitialized variables
+ *   ├──────────────────┤
+ *   │   Data Segment   │  ← global initialized variables
+ *   ├──────────────────┤
+ *   │   Text Segment   │  ← program code (read-only)
+ *   └──────────────────┘
+ *   Low Address
+ *
+ * ⚠️  Kalau stack dan heap bertabrakan → STACK OVERFLOW!
  */
 
 void demo_stack_vs_heap(void) {
-    printf("=== BAGIAN 1: Stack vs Heap ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 1 dari 4: Stack vs Heap Memory                    ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* Stack allocation - otomatis, tapi terbatas */
-    int stack_array[100];  /* 400 bytes di stack */
-    printf("Stack array: %zu bytes at %p\n",
-           sizeof(stack_array), (void*)stack_array);
-
-    /* JANGAN coba ini (stack overflow):
-     * double huge_stack[1000000];  // 8MB, bisa crash!
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Stack allocation — otomatis, cepat, tapi terbatas
+     * ═══════════════════════════════════════════════════════════════════════
+     *   int arr[100] di stack = compiler mengatur alloc dan free otomatis.
+     *   Variabel ini hilang saat fungsi selesai (scope-based lifetime).
      */
+    printf("STEP 1 — Stack allocation (otomatis):\n\n");
 
-    /* Heap allocation - manual, tapi fleksibel */
+    int stack_array[100];  /* 400 bytes di stack */
+    printf("  int stack_array[100];\n");
+    printf("  Ukuran:   %zu bytes\n", sizeof(stack_array));
+    printf("  Alamat:   %p (di stack, dekat high address)\n\n",
+           (void*)stack_array);
+
+    /* ⚠️ JANGAN coba ini — bisa stack overflow!
+     * double huge_stack[1000000];  // 8MB, melebihi batas stack!
+     */
+    printf("  ⚠️  Stack terbatas (~8MB default). Jangan alokasi besar di sini!\n");
+    printf("     Kalau perlu > 1MB, pakai HEAP (malloc).\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Heap allocation — manual, fleksibel, bisa sangat besar
+     * ═══════════════════════════════════════════════════════════════════════
+     *   malloc = minta memory dari OS. OS cari blok kosong di heap.
+     *   free   = kembalikan blok ke OS supaya bisa dipakai lagi.
+     */
+    printf("STEP 2 — Heap allocation (manual):\n\n");
+
     int *heap_array = (int *)malloc(100 * sizeof(int));
-    printf("Heap array:  %d bytes at %p\n", 100 * (int)sizeof(int), (void*)heap_array);
+    printf("  int *heap = malloc(100 * sizeof(int));\n");
+    printf("  Ukuran:   %zu bytes\n", 100 * sizeof(int));
+    printf("  Alamat:   %p (di heap, lebih rendah dari stack)\n\n",
+           (void*)heap_array);
 
-    /* Heap bisa sangat besar */
+    /* Heap bisa sangat besar — hanya dibatasi RAM virtual */
     size_t big_size = 10000000;  /* 10 juta int = ~40MB */
     int *big_heap = (int *)malloc(big_size * sizeof(int));
     if (big_heap) {
-        printf("Big heap:    %zu MB at %p\n",
-               big_size * sizeof(int) / (1024 * 1024), (void*)big_heap);
+        printf("  int *big = malloc(10 juta * sizeof(int));\n");
+        printf("  Ukuran:   %.1f MB\n",
+               (double)big_size * sizeof(int) / (1024 * 1024));
+        printf("  Alamat:   %p\n", (void*)big_heap);
+        printf("  ✅ Alokasi besar di heap BERHASIL.\n\n");
         free(big_heap);
+    } else {
+        printf("  ❌ Alokasi besar GAGAL — memory tidak cukup.\n\n");
     }
 
     free(heap_array);
-    printf("\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 1
+     * ═══════════════════════════════════════════════════════════════════════ */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Stack = otomatis, cepat, terbatas (~8MB).               │\n");
+    printf("│    Gunakan untuk variabel lokal kecil.                     │\n");
+    printf("│  • Heap  = manual, fleksibel, hanya dibatasi RAM.          │\n");
+    printf("│    Gunakan untuk dataset, model weights, buffer besar.     │\n");
+    printf("│  • Stack grows DOWN, Heap grows UP.                        │\n");
+    printf("│    Kalau bertabrakan = stack overflow → CRASH.             │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Alokasi array besar di stack → stack overflow (segfault).\n");
+    printf("   2. Return pointer ke stack variable (local array) → dangling!\n");
+    printf("      Stack variable dihapus saat fungsi return.\n");
+    printf("   3. Lupa free heap memory → memory leak.\n\n");
+
+    printf("🐛 DEBUG TIP: Kalau program crash dengan stack overflow,\n");
+    printf("   kurangi ukuran array di stack atau pindahkan ke heap.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Perhatikan alamat stack > alamat heap.\n");
+    printf("   Kalau tidak, ada yang aneh dengan memory layout!\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 2: Common Memory Bugs
+ * [Bagian 2 dari 4] COMMON MEMORY BUGS
  * =========================================================================
  * Bug memory adalah bug TERSULIT di-debug karena:
- * - Bisa crash di tempat yang berbeda setiap run
- * - Bisa "berubah" behavior saat ditambah printf (Heisenbug)
- * - Bisa bekerja di development tapi crash di production
+ *   - Bisa crash di tempat yang berbeda setiap run (non-deterministic)
+ *   - Bisa "berubah" behavior saat ditambah printf (Heisenbug)
+ *   - Bisa bekerja di development tapi crash di production
  *
- * Valgrind adalah TEMAN TERBAIK kamu.
+ * 🛡️ VALGRIND = TEMAN TERBAIK:
+ *   Valgrind adalah virtual machine yang memonitor SETIAP akses memory.
+ *   Ia mendeteksi: leak, use-after-free, double-free, uninitialized read.
+ *
+ *   Analogi Backend: Seperti application performance monitoring (APM)
+ *   yang trace SETIAP request — tapi untuk memory.
  */
 
 void demo_memory_bugs(void) {
-    printf("=== BAGIAN 2: Common Memory Bugs ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 2 dari 4: Common Memory Bugs                      ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* === Bug 1: Memory Leak (PALING UMUM) === */
-    printf("Bug 1: Memory Leak\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * BUG 1: Memory Leak (PALING UMUM DI PRODUCTION)
+     * ═══════════════════════════════════════════════════════════════════════
+     * Terjadi kalau malloc() tanpa free().
+     *
+     * 🚨 KENAPA BERBAHAYA DI ML?
+     *    Training loop berjalan ribuan epoch. Tiap epoch alokasi buffer
+     *    baru tanpa free = memory naik terus sampai OOM (Out of Memory).
+     */
+    printf("BUG 1 — Memory Leak:\n\n");
+
+    printf("  ❌ BAD:  float *buf = malloc(1000 * sizeof(float));\n");
+    printf("           return;  // buf tidak pernah di-free!\n\n");
+
     {
-        /* BAD: alokasi tanpa free */
-        /* float *leak = malloc(1000 * sizeof(float));
-         * return;  // leak! memory tidak pernah di-free
-         */
-
-        /* GOOD: selalu free */
         float *no_leak = (float *)malloc(1000 * sizeof(float));
         /* ... gunakan data ... */
         free(no_leak);
-        printf("  [DEMO] Allocated dan freed 1000 floats. No leak.\n");
+        printf("  ✅ GOOD: float *buf = malloc(1000 * sizeof(float));\n");
+        printf("           // ... gunakan ...\n");
+        printf("           free(buf);  // selalu free!\n\n");
     }
 
-    /* === Bug 2: Use After Free === */
-    printf("Bug 2: Use After Free\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * BUG 2: Use After Free
+     * ═══════════════════════════════════════════════════════════════════════
+     * Akses memory setelah di-free. Behavior: UNDEFINED.
+     * Bisa crash, bisa corrupt data lain, bisa tampak normal.
+     */
+    printf("BUG 2 — Use After Free:\n\n");
+
+    printf("  ❌ BAD:  free(ptr);\n");
+    printf("           printf(\"%%f\\n\", ptr[0]);  // UNDEFINED!\n\n");
+
     {
         int *data = (int *)malloc(10 * sizeof(int));
         data[0] = 42;
         free(data);
-
-        /* BAD: akses setelah free */
-        /* printf("%d\n", data[0]); // UNDEFINED BEHAVIOR! */
-
-        /* GOOD: set to NULL setelah free */
-        data = NULL;
+        data = NULL;  /* BEST PRACTICE: set ke NULL */
         /* if (data != NULL) printf("%d\n", data[0]); */
-        printf("  [DEMO] Set pointer to NULL after free.\n");
+        printf("  ✅ GOOD: free(ptr);\n");
+        printf("           ptr = NULL;  // set ke NULL setelah free\n");
+        printf("           // akses ptr[0] sekarang akan crash (lebih baik!)\n\n");
     }
 
-    /* === Bug 3: Double Free === */
-    printf("Bug 3: Double Free\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * BUG 3: Double Free
+     * ═══════════════════════════════════════════════════════════════════════
+     * Memanggil free() dua kali untuk pointer yang sama.
+     * Bisa corrupt memory allocator → crash di malloc berikutnya.
+     */
+    printf("BUG 3 — Double Free:\n\n");
+
+    printf("  ❌ BAD:  free(ptr);\n");
+    printf("           free(ptr);  // CRASH atau corruption!\n\n");
+
     {
         int *data = (int *)malloc(10 * sizeof(int));
         free(data);
-
-        /* BAD: free kedua kali */
-        /* free(data); // CRASH atau memory corruption! */
-
         data = NULL;
-        /* free(NULL) aman dan tidak melakukan apa-apa */
-        free(data);
-        printf("  [DEMO] free(NULL) is safe.\n");
+        free(data);  /* free(NULL) = SAFE, tidak melakukan apa-apa */
+        printf("  ✅ GOOD: free(ptr);\n");
+        printf("           ptr = NULL;\n");
+        printf("           free(ptr);  // free(NULL) = safe no-op\n\n");
     }
 
-    /* === Bug 4: Buffer Overflow === */
-    printf("Bug 4: Buffer Overflow\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * BUG 4: Buffer Overflow
+     * ═══════════════════════════════════════════════════════════════════════
+     * Menulis di luar batas alokasi. Bisa corrupt metadata allocator
+     * atau data milik variabel lain.
+     */
+    printf("BUG 4 — Buffer Overflow:\n\n");
+
+    printf("  ❌ BAD:  int *arr = malloc(5 * sizeof(int));\n");
+    printf("           arr[10] = 42;  // UNDEFINED! corrupt memory lain.\n\n");
+
     {
         int *data = (int *)malloc(5 * sizeof(int));
-
-        /* BAD: akses di luar bounds */
-        /* data[10] = 42; // UNDEFINED BEHAVIOR! */
-
-        /* GOOD: selalu cek bounds */
         int index = 3;
         if (index >= 0 && index < 5) {
             data[index] = 42;
+            printf("  ✅ GOOD: if (index >= 0 && index < size)\n");
+            printf("               data[index] = 42;  // safe!\n");
         }
         free(data);
-        printf("  [DEMO] Bounds checking before access.\n");
+        printf("\n");
     }
 
-    /* === Bug 5: Uninitialized Memory === */
-    printf("Bug 5: Uninitialized Memory\n");
-    {
-        /* malloc TIDAK inisialisasi memory! */
-        /* int *data = malloc(5 * sizeof(int));
-         * printf("%d\n", data[0]); // RANDOM VALUE!
-         */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * BUG 5: Uninitialized Memory
+     * ═══════════════════════════════════════════════════════════════════════
+     * malloc TIDAK menginisialisasi memory! Isinya garbage (random).
+     * calloc MENGINISIALISASI ke 0.
+     */
+    printf("BUG 5 — Uninitialized Memory:\n\n");
 
-        /* Gunakan calloc untuk inisialisasi ke 0 */
+    printf("  ❌ BAD:  int *arr = malloc(5 * sizeof(int));\n");
+    printf("           printf(\"%%d\", arr[0]);  // RANDOM VALUE!\n\n");
+
+    {
         int *data = (int *)calloc(5, sizeof(int));
-        printf("  calloc initializes to zero: [%d, %d, %d, %d, %d]\n",
+        printf("  ✅ GOOD: int *arr = calloc(5, sizeof(int));\n");
+        printf("           // calloc inisialisasi ke 0\n");
+        printf("           arr = [%d, %d, %d, %d, %d]\n",
                data[0], data[1], data[2], data[3], data[4]);
         free(data);
     }
 
-    printf("\nJalankan dengan: valgrind --leak-check=full ./program\n");
-    printf("Valgrind akan mendeteksi SEMUA bug di atas!\n\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 2
+     * ═══════════════════════════════════════════════════════════════════════ */
+    printf("\n┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY — 5 BUG MEMORY PALING UMUM                   │\n");
+    printf("├────────────────────────────────────────────────────────────┤\n");
+    printf("│  1. Memory Leak      → malloc tanpa free.                  │\n");
+    printf("│  2. Use After Free   → akses setelah free.                 │\n");
+    printf("│  3. Double Free      → free pointer yang sama 2x.          │\n");
+    printf("│  4. Buffer Overflow  → write di luar batas alokasi.        │\n");
+    printf("│  5. Uninitialized    → baca hasil malloc sebelum set.      │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    printf("🛡️  PERTAHANAN: Setelah setiap malloc, SELALU: free → NULL → cek.\n");
+    printf("   Jalankan: valgrind --leak-check=full ./program\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Cek dengan valgrind — harus 0 leak, 0 error!\n");
+    printf("   Kalau ada error, perbaiki sebelum lanjut ke Bagian 3.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 3: Memory Pool - Custom Allocator untuk ML
+ * [Bagian 3 dari 4] MEMORY POOL — CUSTOM ALLOCATOR UNTUK ML
  * =========================================================================
  * malloc/free umum terlalu lambat untuk ML karena:
- * - Setiap call memerlukan system call overhead
- * - Fragmentasi memory
- * - Tidak cache-friendly
+ *   1. Setiap call memerlukan system call / lock overhead
+ *   2. Fragmentasi memory → allocator harus cari blok yang cocok
+ *   3. Tidak cache-friendly (blok tersebar di heap)
  *
- * Solusi: Alokasi memory besar sekali, lalu manage sendiri.
+ * 💡 SOLUSI: Alokasi memory BESAR sekali, lalu manage sendiri.
+ *            Ini seperti database connection pool tapi untuk memory.
  *
- * Ini seperti database connection pool tapi untuk memory.
+ * 🔄 ANALOGI:
+ *   - malloc biasa = sewa ruangan per jam (overhead tinggi)
+ *   - Memory pool  = sewa gedung 1 tahun, lalu bagi ruangan sendiri
+ *                    (overhead rendah, predictable)
+ *
+ *   Analogi Teknik Elektro:
+ *   - malloc = dynamic memory allocation di RTOS (bisa fail, unpredictable)
+ *   - Pool   = pre-allocated circular buffer (deterministic, real-time safe)
  */
 
 typedef struct {
-    char *buffer;     /* Memory block besar */
-    size_t capacity;  /* Total kapasitas */
-    size_t used;      /* Berapa yang sudah digunakan */
+    char *buffer;     /* Memory block besar (single contiguous chunk) */
+    size_t capacity;  /* Total kapasitas dalam bytes */
+    size_t used;      /* Berapa bytes yang sudah digunakan */
 } MemoryPool;
 
+/* "Constructor" untuk Memory Pool */
 MemoryPool pool_create(size_t capacity) {
     MemoryPool pool;
     pool.buffer = (char *)malloc(capacity);
@@ -220,13 +368,32 @@ MemoryPool pool_create(size_t capacity) {
     return pool;
 }
 
-/* Alokasi dari pool - sangat cepat, hanya geser pointer */
+/* Alokasi dari pool — sangat cepat, hanya geser pointer!
+ *
+ *   Before alloc:
+ *   ┌────────────────────────────────────────┐
+ *   │  USED      │        FREE               │
+ *   │            │                           │
+ *   └────────────┴───────────────────────────┘
+ *   ↑buffer      ↑used
+ *
+ *   After alloc(size):
+ *   ┌────────────────────────────────────────┐
+ *   │  USED          │     FREE              │
+ *   │                │                       │
+ *   └────────────────┴───────────────────────┘
+ *   ↑buffer          ↑used
+ */
 void *pool_alloc(MemoryPool *pool, size_t size) {
-    /* Alignment ke 8 bytes (penting untuk performa) */
+    /* Alignment ke 8 bytes — penting untuk performa CPU!
+     * Alamat yang aligned ke 8 bytes = 1 cycle access.
+     * Alamat tidak aligned = bisa 2-20 cycles (penting untuk SIMD di Fase 5).
+     */
     size = (size + 7) & ~7;
 
     if (pool->used + size > pool->capacity) {
-        fprintf(stderr, "ERROR: Pool kehabisan memory! Used: %zu, Requested: %zu, Capacity: %zu\n",
+        fprintf(stderr, "ERROR: Pool kehabisan memory!\n");
+        fprintf(stderr, "  Used: %zu, Requested: %zu, Capacity: %zu\n",
                 pool->used, size, pool->capacity);
         return NULL;
     }
@@ -236,12 +403,12 @@ void *pool_alloc(MemoryPool *pool, size_t size) {
     return ptr;
 }
 
-/* Reset pool - "free" semua sekaligus */
+/* Reset pool — "free" SEMUA sekaligus tanpa memanggil free berkali-kali */
 void pool_reset(MemoryPool *pool) {
     pool->used = 0;
 }
 
-/* Free pool */
+/* "Destructor" untuk Memory Pool */
 void pool_destroy(MemoryPool *pool) {
     free(pool->buffer);
     pool->buffer = NULL;
@@ -250,18 +417,37 @@ void pool_destroy(MemoryPool *pool) {
 }
 
 void demo_memory_pool(void) {
-    printf("=== BAGIAN 3: Memory Pool ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 3 dari 4: Memory Pool — Custom Allocator          ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* Buat pool 1MB */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Buat pool 1MB
+     * ═══════════════════════════════════════════════════════════════════════ */
+    printf("STEP 1 — Buat memory pool (1 MB):\n\n");
     MemoryPool pool = pool_create(1024 * 1024);
+    printf("  Pool created: %zu bytes capacity\n", pool.capacity);
+    printf("  Pool used:    %zu bytes\n\n", pool.used);
 
-    /* Alokasi dari pool - JAUH lebih cepat dari malloc */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Alokasi dari pool — JAUH lebih cepat dari malloc
+     * ═══════════════════════════════════════════════════════════════════════
+     *   pool_alloc = hanya tambahkan "used" pointer. Tidak ada system call,
+     *   tidak ada pencarian blok kosong, tidak ada fragmentasi.
+     */
+    printf("STEP 2 — Alokasi dari pool:\n\n");
+
     float *weights = (float *)pool_alloc(&pool, 1000 * sizeof(float));
     float *biases = (float *)pool_alloc(&pool, 100 * sizeof(float));
     float *gradients = (float *)pool_alloc(&pool, 1000 * sizeof(float));
 
-    printf("Pool capacity: %zu bytes\n", pool.capacity);
-    printf("Pool used:     %zu bytes (%.1f%%)\n",
+    printf("  weights   = %p  (1000 floats = %.1f KB)\n",
+           (void*)weights, 1000 * sizeof(float) / 1024.0f);
+    printf("  biases    = %p  (100 floats = %.1f KB)\n",
+           (void*)biases, 100 * sizeof(float) / 1024.0f);
+    printf("  gradients = %p  (1000 floats = %.1f KB)\n",
+           (void*)gradients, 1000 * sizeof(float) / 1024.0f);
+    printf("  Pool used: %zu bytes (%.2f%%)\n\n",
            pool.used, 100.0 * pool.used / pool.capacity);
 
     /* Isi data */
@@ -269,20 +455,30 @@ void demo_memory_pool(void) {
     for (int i = 0; i < 100; i++) biases[i] = 0.0f;
     for (int i = 0; i < 1000; i++) gradients[i] = 0.0f;
 
-    printf("Weights[0..4]: %.3f %.3f %.3f %.3f %.3f\n",
+    printf("  weights[0..4]: %.3f %.3f %.3f %.3f %.3f\n\n",
            weights[0], weights[1], weights[2], weights[3], weights[4]);
 
-    /* Di training loop, setelah epoch selesai: */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Reset pool — semua memory "dikembalikan" sekaligus
+     * ═══════════════════════════════════════════════════════════════════════
+     *   Di training loop: setelah setiap epoch, reset pool lalu alokasi ulang.
+     *   Tidak perlu free per-array — JAUH lebih cepat.
+     */
+    printf("STEP 3 — Reset pool (seperti free semua sekaligus):\n\n");
+
     pool_reset(&pool);
-    printf("\nSetelah pool_reset: used = %zu bytes\n", pool.used);
-    printf("Semua memory 'freed' tanpa memanggil free berkali-kali!\n");
+    printf("  Setelah pool_reset: used = %zu bytes\n", pool.used);
+    printf("  ✅ Semua memory 'freed' dalam O(1)!\n\n");
 
-    /* Alokasi lagi untuk epoch berikutnya */
     float *new_weights = (float *)pool_alloc(&pool, 1000 * sizeof(float));
-    printf("Re-allocated after reset: %p\n\n", (void*)new_weights);
+    printf("  Re-allocated after reset: %p\n\n", (void*)new_weights);
 
-    /* Benchmark: pool vs malloc */
-    printf("--- Benchmark: Pool vs Malloc ---\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 4: Benchmark — Pool vs Malloc
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 4 — Benchmark: Pool vs Malloc (%d iterasi):\n\n", 100000);
+
     int iterations = 100000;
 
     /* Pool benchmark */
@@ -302,46 +498,82 @@ void demo_memory_pool(void) {
     }
     clock_t malloc_time = clock() - start;
 
-    printf("Pool:   %ld clocks\n", (long)pool_time);
-    printf("Malloc: %ld clocks\n", (long)malloc_time);
-    if (malloc_time > 0) {
-        printf("Pool %.1fx faster\n", (double)malloc_time / pool_time);
+    printf("  Pool:   %ld clocks\n", (long)pool_time);
+    printf("  Malloc: %ld clocks\n", (long)malloc_time);
+    if (malloc_time > 0 && pool_time > 0) {
+        printf("  Pool %.1fx lebih cepat daripada malloc/free!\n",
+               (double)malloc_time / pool_time);
     }
 
     pool_destroy(&pool);
-    printf("\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 3
+     * ═══════════════════════════════════════════════════════════════════════ */
+    printf("\n┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Memory pool = alokasi besar sekali, manage sendiri.     │\n");
+    printf("│  • pool_alloc = hanya geser pointer (O(1), sangat cepat).  │\n");
+    printf("│  • pool_reset = \"free\" semua sekaligus (O(1)).            │\n");
+    printf("│  • Alignment 8 bytes = wajib untuk performa SIMD (Fase 5). │\n");
+    printf("│  • Gunakan pool untuk buffer training loop (epoch loop).   │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Pool kehabisan memory → pool_alloc return NULL.\n");
+    printf("      SELALU cek return value!\n");
+    printf("   2. Pointer ke pool masih digunakan setelah pool_reset →\n");
+    printf("      use-after-free (karena pool_reset = free semua).\n");
+    printf("   3. Lupa pool_destroy → memory leak (1x, tapi tetap leak).\n\n");
+
+    printf("🐛 DEBUG TIP: Kalau pool_alloc return NULL, cek pool->used.\n");
+    printf("   Mungkin ada memory yang tidak di-reset sebelumnya.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Benchmark harus menunjukkan pool > 5x lebih cepat.\n");
+    printf("   Kalau tidak, mungkin compiler mengoptimasi malloc loop.\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 4: RAII Pattern di C (Resource Acquisition Is Initialization)
+ * [Bagian 4 dari 4] RAII PATTERN — TENSOR STRUCT
  * =========================================================================
- * Di C++ ada RAII via constructor/destructor.
- * Di C, kita simulasikan dengan pattern create/destroy.
+ * RAII = Resource Acquisition Is Initialization.
+ *   Di C++: constructor alokasi, destructor free — otomatis.
+ *   Di C:   kita simulasikan dengan pasangan create/destroy.
  *
- * Pattern ini KRITIS untuk menghindari memory leak saat
- * building complex ML objects (model, layer, optimizer).
+ * 🔄 ANALOGI:
+ *   - tensor_create  = buka koneksi database + siapkan query
+ *   - tensor_free    = tutup koneksi + bersihkan resource
+ *   - tensor_fill    = execute query dengan parameter
+ *   - tensor_random  = generate mock data untuk testing
+ *
+ *   Ini adalah pattern KRITIS untuk ML objects:
+ *   - Tensor, Layer, Model, Optimizer, Dataset — SEMUA pakai RAII.
  */
 
 /* === Tensor: container data utama untuk ML === */
 typedef struct {
-    float *data;
+    float *data;    /* flat array: data[i] untuk elemen ke-i */
     int *shape;     /* dimensi, misal [batch, height, width, channels] */
     int ndim;       /* jumlah dimensi */
-    int size;       /* total elemen */
+    int size;       /* total elemen (product of shape) */
 } Tensor;
 
+/* Constructor: alokasi + inisialisasi */
 Tensor tensor_create(int ndim, const int *shape) {
     Tensor t;
     t.ndim = ndim;
     t.shape = (int *)malloc(ndim * sizeof(int));
     memcpy(t.shape, shape, ndim * sizeof(int));
 
+    /* Hitung total elemen: size = shape[0] * shape[1] * ... * shape[ndim-1] */
     t.size = 1;
     for (int i = 0; i < ndim; i++) {
         t.size *= shape[i];
     }
 
-    t.data = (float *)calloc(t.size, sizeof(float));
+    t.data = (float *)calloc(t.size, sizeof(float));  /* calloc = zero-init */
 
     if (!t.shape || !t.data) {
         fprintf(stderr, "ERROR: Gagal alokasi tensor\n");
@@ -351,6 +583,7 @@ Tensor tensor_create(int ndim, const int *shape) {
     return t;
 }
 
+/* Destructor: bebaskan semua resource */
 void tensor_free(Tensor *t) {
     free(t->data);
     free(t->shape);
@@ -391,39 +624,107 @@ void tensor_print(const Tensor *t, const char *name) {
 }
 
 void demo_tensor(void) {
-    printf("=== BAGIAN 4: Tensor (ML Data Container) ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 4 dari 4: RAII Pattern — Tensor Struct            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* Vector 1D */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Vector 1D — neural network bias/weights
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — Vector 1D (bias vector):\n\n");
+
     int shape1[] = {5};
     Tensor v = tensor_create(1, shape1);
     tensor_random(&v, -1.0f, 1.0f);
     tensor_print(&v, "Vector");
+    printf("\n");
 
-    /* Matrix 2D */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Matrix 2D — weight matrix
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Matrix 2D (weight matrix):\n\n");
+
     int shape2[] = {3, 4};
     Tensor m = tensor_create(2, shape2);
     tensor_random(&m, 0.0f, 1.0f);
     tensor_print(&m, "Matrix");
+    printf("\n");
 
-    /* Image-like 4D tensor [batch, height, width, channels] */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Tensor 4D — image batch (batch, H, W, channels)
+     * ═══════════════════════════════════════════════════════════════════════
+     *   Di CNN, input adalah batch of images:
+     *   shape = [batch_size, height, width, channels]
+     *   Contoh: [2, 28, 28, 1] = 2 gambar grayscale 28x28
+     */
+    printf("STEP 3 — Tensor 4D (image batch untuk CNN):\n\n");
+
     int shape4[] = {2, 28, 28, 1};
     Tensor img = tensor_create(4, shape4);
     tensor_fill(&img, 0.5f);
     tensor_print(&img, "Image batch");
+    printf("\n");
 
-    printf("\nMemory usage:\n");
-    printf("  Vector: %zu bytes\n", (size_t)v.size * sizeof(float));
-    printf("  Matrix: %zu bytes\n", (size_t)m.size * sizeof(float));
-    printf("  Images: %zu bytes (%.1f KB)\n",
-           (size_t)img.size * sizeof(float),
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 4: Memory usage summary
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 4 — Memory usage summary:\n\n");
+
+    printf("  %-15s %10s %12s\n", "Tensor", "Elements", "Memory");
+    printf("  %-15s %10s %12s\n", "------", "--------", "------");
+    printf("  %-15s %10d %10zu bytes\n",
+           "Vector", v.size, (size_t)v.size * sizeof(float));
+    printf("  %-15s %10d %10zu bytes\n",
+           "Matrix", m.size, (size_t)m.size * sizeof(float));
+    printf("  %-15s %10d %10.1f KB\n",
+           "Image batch", img.size,
            (float)img.size * sizeof(float) / 1024.0f);
+    printf("\n");
 
-    /* SELALU free */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 5: Bersihkan memory — WAJIB!
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 5 — Bersihkan memory (RAII — destroy pairs):\n\n");
+
     tensor_free(&v);
     tensor_free(&m);
     tensor_free(&img);
+    printf("  tensor_free(&v); ✅\n");
+    printf("  tensor_free(&m); ✅\n");
+    printf("  tensor_free(&img); ✅\n\n");
 
-    printf("\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 4
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • RAII = Resource Acquisition Is Initialization.          │\n");
+    printf("│  • Setiap struct yang alloc HARUS punya pasangan free.     │\n");
+    printf("│  • Tensor = container N-dimensional dengan flat array.     │\n");
+    printf("│  • Flat array: data[i] untuk semua dimensi.                │\n");
+    printf("│  • shape[] = metadata untuk interpretasi dimensi.          │\n");
+    printf("│  • size = product(shape[0..ndim-1]) = total elemen.        │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Lupa tensor_free → memory leak (bisa GB-an di training!).\n");
+    printf("   2. Shallow copy: Tensor b = a; → b.data dan a.data SAMA.\n");
+    printf("      Free(a) menyebabkan b menjadi dangling pointer.\n");
+    printf("   3. tensor_create tanpa cek NULL → crash kalau memory habis.\n");
+    printf("   4. Akses data[i] dengan i >= size → buffer overflow.\n\n");
+
+    printf("🐛 DEBUG TIP: Gunakan valgrind dengan --track-origins=yes\n");
+    printf("   untuk melacak dari mana uninitialized value berasal.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Cek valgrind — 0 leak, 0 error.\n");
+    printf("   Tensor punya 2 pointer (data + shape) = 2x free per tensor.\n\n");
 }
 
 /* =========================================================================
@@ -432,47 +733,86 @@ void demo_tensor(void) {
  */
 
 int main(void) {
-    printf("============================================================\n");
-    printf("  FASE 2 - MODUL 1: Memory Management untuk ML\n");
-    printf("============================================================\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║                                                            ║\n");
+    printf("║     FASE 2 — MODUL 1: Memory Management untuk ML          ║\n");
+    printf("║                                                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     demo_stack_vs_heap();
     demo_memory_bugs();
     demo_memory_pool();
     demo_tensor();
 
-    printf("============================================================\n");
-    printf("  MODUL 1 SELESAI\n");
-    printf("============================================================\n");
-    printf("Selalu jalankan: valgrind --leak-check=full ./program\n");
-    printf("Next: 02_data_structures.c\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  🎉 MODUL 1 SELESAI                                        ║\n");
+    printf("╠════════════════════════════════════════════════════════════╣\n");
+    printf("║  WAJIB: valgrind --leak-check=full ./memory               ║\n");
+    printf("║  Next: 02_data_structures.c                                ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n");
 
     return 0;
 }
 
 /*
  * =============================================================================
- * EXERCISE
+ * 📝 EXERCISE
  * =============================================================================
  *
- * Exercise 1: Implement fungsi tensor_reshape() yang mengubah shape
- *             tanpa mengubah data (hanya valid jika total elemen sama).
+ * ⭐ Exercise 1 — MEDIUM:
+ *     Implement fungsi tensor_reshape() yang mengubah shape tensor
+ *     tanpa mengubah data (hanya valid jika total elemen sama).
  *
- * Exercise 2: Implement tensor_add() dan tensor_multiply() (element-wise)
- *             dengan broadcasting sederhana (scalar + tensor).
+ *     💡 HINT:
+ *       - Hitung new_size = product(new_shape).
+ *       - Kalau new_size != t->size → error (reshape tidak valid).
+ *       - Bisa in-place: free(t->shape), malloc new_shape, copy.
+ *       - Atau return Tensor baru (deep copy data).
  *
- * Exercise 3: Buat "arena allocator" yang lebih sophisticated dari
- *             MemoryPool: support multiple "scopes" yang bisa
- *             di-free secara independen.
+ * ⭐⭐ Exercise 2 — MEDIUM:
+ *     Implement tensor_add() dan tensor_multiply() (element-wise)
+ *     dengan broadcasting sederhana (scalar + tensor).
  *
- * Exercise 4: Implement tensor_slice() yang mengembalikan sub-tensor
- *             tanpa copy data (gunakan pointer offset).
- *             Hint: Ini mirip konsep "view" di NumPy/PyTorch.
+ *     💡 HINT:
+ *       - Element-wise: c[i] = a[i] + b[i] untuk i = 0..size-1.
+ *       - Broadcasting scalar: c[i] = a[i] + scalar.
+ *       - Pastikan size kedua tensor sama (kecuali broadcast).
+ *
+ * ⭐⭐⭐ Exercise 3 — HARD:
+ *     Buat "arena allocator" yang lebih sophisticated dari MemoryPool:
+ *     support multiple "scopes" yang bisa di-free secara independen.
+ *
+ *     💡 HINT:
+ *       - Arena punya array of "blocks" (chunk-chunk memory).
+ *       - arena_alloc() = cari block yang masih punya space.
+ *       - arena_free_scope(scope_id) = free semua block dengan scope_id.
+ *       - Berguna untuk: forward pass (scope 1), backward pass (scope 2).
+ *
+ * ⭐⭐⭐ Exercise 4 — HARD:
+ *     Implement tensor_slice() yang mengembalikan sub-tensor
+ *     tanpa copy data (gunakan pointer offset).
+ *     Ini mirip konsep "view" di NumPy/PyTorch.
+ *
+ *     💡 HINT:
+ *       - Slice hanya mengubah data pointer (data += offset).
+ *       - shape baru = subset dari shape lama.
+ *       - strides = jarak antar elemen per dimensi.
+ *       - Tensor slice TIDAK punya data sendiri — borrow dari parent!
  *
  * =============================================================================
- * CHALLENGE: Implement memory-mapped file I/O (mmap) untuk load
- *            dataset besar tanpa membacanya ke RAM sepenuhnya.
- *            Ini berguna untuk dataset yang lebih besar dari RAM.
- *            Hint: gunakan mmap() dan munmap().
+ * 🏆 CHALLENGE (EXPERT):
+ *     Implement memory-mapped file I/O (mmap) untuk load dataset besar
+ *     tanpa membacanya ke RAM sepenuhnya.
+ *     Ini berguna untuk dataset yang lebih besar dari RAM (out-of-core).
+ *
+ *     💡 HINT:
+ *       - mmap(file, size) → map file ke virtual memory address space.
+ *       - Akses data seperti array biasa — OS akan load page on-demand.
+ *       - munmap(ptr, size) → unmap saat selesai.
+ *       - Di Windows: gunakan CreateFileMapping + MapViewOfFile.
+ *
+ *     📚 REFERENSI:
+ *       Periksa apakah sistem kamu support mmap dengan:
+ *         #ifdef _WIN32 ... #else ... #endif
  * =============================================================================
  */

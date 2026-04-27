@@ -3,30 +3,44 @@
  * FASE 8 — MODUL 1: PRODUCTION INFERENCE SERVER
  * =============================================================================
  *
- * Ini adalah puncak dari seluruh kurikulum.
- * Kita build sebuah inference server yang:
- * - Load model
- * - Accept HTTP-like requests
- * - Run inference
- * - Return predictions
+ * 🎯 TUJUAN: Build sebuah inference server yang siap production.
  *
- * Di production nyata, ini menggunakan gRPC atau HTTP.
- * Di sini kita simulasikan dengan stdin/stdout untuk fokus
- * pada inference pipeline, bukan networking.
+ * 📋 DAFTAR ISI:
+ *   Bagian 1: Model Definition ........................ [~baris 60]
+ *   Bagian 2: Request Processing Pipeline ............. [~baris 140]
+ *   Bagian 3: Batch Processing ........................ [~baris 220]
+ *   Bagian 4: Full Demo & Benchmark ................... [~baris 260]
+ *   Exercise & Challenge .............................. [~baris 380]
  *
- * Background backend developer kamu sangat berguna di sini:
- * - Request/response pattern
- * - Batch processing
- * - Performance profiling
- * - Error handling
+ * ⏱️  ESTIMASI WAKTU: 60–90 menit
+ *
+ * 🧠 ANALOGI UTAMA:
+ *   - Inference server = "restoran drive-thru untuk ML"
+ *   - Request = "pesanan" dari customer
+ *   - Pipeline = "dapur": validate → preprocess → inference → response
+ *   - Batch = "menggabungkan beberapa pesanan untuk efisiensi"
+ *   - Metrics = "mengukur seberapa cepat dan akurat layanan"
+ *
+ *   Analogi Backend:
+ *   - Request/response pattern = HTTP API
+ *   - Batch processing = message queue consumer
+ *   - Performance profiling = APM (Application Performance Monitoring)
+ *   - Error handling = circuit breaker
+ *
+ * 💡 INI ADALAH PUNCAK DARI SELURUH KURIKULUM.
+ *   Di production nyata, ini menggunakan gRPC atau HTTP.
+ *   Di sini kita simulasikan dengan stdin/stdout untuk fokus
+ *   pada inference pipeline, bukan networking.
  *
  * COMPILE:
- * g++ -Wall -Wextra -std=c++17 -O2 -o inference_server \
- *     01_inference_server.cpp -lm -lpthread
+ *   g++ -Wall -Wextra -std=c++17 -O2 -o inference_server \
+ *       01_inference_server.cpp -lm -lpthread
+ *   ./inference_server
  *
  * =============================================================================
  */
 
+#define _USE_MATH_DEFINES
 #include <iostream>
 #include <vector>
 #include <string>
@@ -44,8 +58,13 @@
 #include <condition_variable>
 
 /* =========================================================================
- * BAGIAN 1: Model Definition
+ * [Bagian 1 dari 4] MODEL DEFINITION
  * =========================================================================
+ *
+ * 🔄 SIMPLE MULTI-LAYER MODEL:
+ *   Layer 1: Linear(in, 16) + ReLU
+ *   Layer 2: Linear(16, 8) + ReLU
+ *   Layer 3: Linear(8, out) + Softmax
  */
 
 class SimpleModel {
@@ -128,10 +147,18 @@ private:
 };
 
 /* =========================================================================
- * BAGIAN 2: Request Processing Pipeline
+ * [Bagian 2 dari 4] REQUEST PROCESSING PIPELINE
  * =========================================================================
- * Mirip dengan HTTP request pipeline di backend:
- * Request -> Validate -> Preprocess -> Inference -> Postprocess -> Response
+ *
+ * 🔄 PIPELINE (mirip HTTP request di backend):
+ *   Request -> Validate -> Preprocess -> Inference -> Postprocess -> Response
+ *
+ *   Analogi: Restoran drive-thru.
+ *   - Validate = "cek apakah pesanan valid"
+ *   - Preprocess = "siapkan bahan"
+ *   - Inference = "masak"
+ *   - Postprocess = "kemas"
+ *   - Response = "serahkan ke customer"
  */
 
 struct InferenceRequest {
@@ -196,14 +223,16 @@ public:
         double p95 = sorted_lat[sorted_lat.size() * 95 / 100];
         double p99 = sorted_lat[sorted_lat.size() * 99 / 100];
 
-        std::cout << "\n=== Server Metrics ===\n";
-        std::cout << "  Total requests: " << total_requests_ << "\n";
-        printf("  Avg latency:  %.2f us\n", avg);
-        printf("  P50 latency:  %.2f us\n", p50);
-        printf("  P95 latency:  %.2f us\n", p95);
-        printf("  P99 latency:  %.2f us\n", p99);
-        printf("  Throughput:   %.0f req/sec\n",
-               1e6 / avg);  /* approximate */
+        std::cout << "\n╔════════════════════════════════════════════════════════════╗\n";
+        std::cout << "║  SERVER METRICS                                            ║\n";
+        std::cout << "╚════════════════════════════════════════════════════════════╝\n\n";
+
+        printf("  Total requests: %d\n", total_requests_);
+        printf("  Avg latency:    %.2f us\n", avg);
+        printf("  P50 latency:    %.2f us\n", p50);
+        printf("  P95 latency:    %.2f us\n", p95);
+        printf("  P99 latency:    %.2f us\n", p99);
+        printf("  Throughput:     %.0f req/sec\n\n", 1e6 / avg);
     }
 
     const std::vector<std::string>& class_names() const {
@@ -219,9 +248,12 @@ private:
 };
 
 /* =========================================================================
- * BAGIAN 3: Batch Processing
+ * [Bagian 3 dari 4] BATCH PROCESSING
  * =========================================================================
- * Di production, requests sering di-batch untuk efficiency.
+ *
+ * 🔄 DI PRODUCTION, requests sering di-batch untuk efficiency.
+ *   Mirip dengan menggabungkan beberapa pesanan drive-thru
+ *   untuk dimasak sekaligus.
  */
 
 class BatchProcessor {
@@ -247,27 +279,42 @@ private:
 };
 
 /* =========================================================================
- * Demo
+ * [Bagian 4 dari 4] FULL DEMO & BENCHMARK
  * =========================================================================
  */
 
 void demo_inference_server() {
-    std::cout << "=== Motor Fault Detection Inference Server ===\n\n";
+    std::cout << "╔════════════════════════════════════════════════════════════╗\n";
+    std::cout << "║  BAGIAN 4: Motor Fault Detection Inference Server        ║\n";
+    std::cout << "╚════════════════════════════════════════════════════════════╝\n\n";
 
-    /* Create model: 4 -> 16 -> 8 -> 3 */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Create model
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    std::cout << "STEP 1 — Load model (4 -> 16 -> 8 -> 3):\n\n";
+
     SimpleModel model;
-    model.add_layer(4, 16, true);   /* Hidden 1 with ReLU */
-    model.add_layer(16, 8, true);   /* Hidden 2 with ReLU */
-    model.add_layer(8, 3, false);   /* Output (softmax applied internally) */
+    model.add_layer(4, 16, true);
+    model.add_layer(16, 8, true);
+    model.add_layer(8, 3, false);
 
-    printf("Model loaded: %zu parameters\n\n", model.total_params());
+    printf("  Model loaded: %zu parameters\n\n", model.total_params());
 
-    /* Create server */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Create server
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    std::cout << "STEP 2 — Create inference server:\n\n";
+
     std::vector<std::string> classes = {"Normal", "Bearing Fault", "Overheating"};
     InferenceServer server(model, classes);
 
-    /* Simulate incoming requests */
-    std::cout << "--- Processing individual requests ---\n\n";
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Process individual requests
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    std::cout << "STEP 3 — Process individual requests:\n\n";
 
     struct TestCase {
         std::string desc;
@@ -303,8 +350,11 @@ void demo_inference_server() {
         printf("    Latency: %.1f us\n\n", resp.latency_us);
     }
 
-    /* Batch processing benchmark */
-    std::cout << "--- Batch Processing Benchmark ---\n\n";
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 4: Batch processing benchmark
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    std::cout << "STEP 4 — Batch Processing Benchmark:\n\n";
 
     int n_requests = 10000;
     std::vector<InferenceRequest> batch;
@@ -329,14 +379,14 @@ void demo_inference_server() {
     double total_time = std::chrono::duration<double>(end - start).count();
 
     printf("  Processed %d requests in %.4f sec\n", n_requests, total_time);
-    printf("  Throughput: %.0f requests/sec\n", n_requests / total_time);
+    printf("  Throughput: %.0f requests/sec\n\n", n_requests / total_time);
 
     /* Class distribution */
     int class_counts[3] = {0};
     for (const auto& resp : responses) {
         class_counts[resp.predicted_class]++;
     }
-    std::cout << "\n  Class distribution:\n";
+    std::cout << "  Class distribution:\n";
     for (int c = 0; c < 3; c++) {
         printf("    %s: %d (%.1f%%)\n",
                classes[c].c_str(), class_counts[c],
@@ -352,66 +402,105 @@ void demo_inference_server() {
  */
 
 int main() {
-    std::cout << "============================================================\n";
-    std::cout << "  FASE 8: Production Inference Server\n";
-    std::cout << "============================================================\n\n";
+    std::cout << "╔════════════════════════════════════════════════════════════╗\n";
+    std::cout << "║                                                            ║\n";
+    std::cout << "║     FASE 8 — MODUL 1: Production Inference Server         ║\n";
+    std::cout << "║                                                            ║\n";
+    std::cout << "╚════════════════════════════════════════════════════════════╝\n\n";
 
     demo_inference_server();
 
-    std::cout << "\n============================================================\n";
-    std::cout << "  FASE 8 SELESAI - KURIKULUM LENGKAP!\n";
-    std::cout << "============================================================\n\n";
-
-    std::cout << "Selamat! Kamu telah menyelesaikan seluruh kurikulum.\n";
-    std::cout << "Kamu sekarang memahami ML dari level byte sampai production.\n\n";
-
-    std::cout << "Next steps:\n";
-    std::cout << "  1. Coba implement llama.cpp-style LLM inference\n";
-    std::cout << "  2. Pelajari CUDA programming untuk GPU acceleration\n";
-    std::cout << "  3. Explore ONNX Runtime dan TensorRT untuk production\n";
-    std::cout << "  4. Kontribusi ke open source ML C++ projects\n";
+    std::cout << "╔════════════════════════════════════════════════════════════╗\n";
+    std::cout << "║  🎉 FASE 8 SELESAI — KURIKULUM LENGKAP!                  ║\n";
+    std::cout << "╠════════════════════════════════════════════════════════════╣\n";
+    std::cout << "║  Selamat! Kamu telah menyelesaikan seluruh kurikulum.      ║\n";
+    std::cout << "║  Kamu sekarang memahami ML dari level byte sampai          ║\n";
+    std::cout << "║  production.                                               ║\n";
+    std::cout << "╠════════════════════════════════════════════════════════════╣\n";
+    std::cout << "║  Next steps:                                               ║\n";
+    std::cout << "║    1. Coba implement llama.cpp-style LLM inference         ║\n";
+    std::cout << "║    2. Pelajari CUDA programming untuk GPU acceleration     ║\n";
+    std::cout << "║    3. Explore ONNX Runtime dan TensorRT untuk production   ║\n";
+    std::cout << "║    4. Kontribusi ke open source ML C++ projects            ║\n";
+    std::cout << "╚════════════════════════════════════════════════════════════╝\n";
 
     return 0;
 }
 
 /*
  * =============================================================================
- * EXERCISE
+ * 📝 EXERCISE
  * =============================================================================
  *
- * Exercise 1: Implement HTTP server menggunakan simple socket:
- *             - Accept POST /predict dengan JSON body
- *             - Parse JSON input (features)
- *             - Run inference
- *             - Return JSON response (predictions + probabilities)
+ * ⭐ Exercise 1 — HARD:
+ *     Implement HTTP server menggunakan simple socket:
+ *       - Accept POST /predict dengan JSON body
+ *       - Parse JSON input (features)
+ *       - Run inference
+ *       - Return JSON response (predictions + probabilities)
  *
- * Exercise 2: Implement model versioning:
- *             - Support loading multiple model versions
- *             - A/B testing: route percentage traffic ke model baru
- *             - Fallback: jika model baru gagal, gunakan model lama
+ *     💡 HINT:
+ *       - Gunakan winsock2 (Windows) atau sys/socket.h (Linux).
+ *       - Parse JSON manual atau gunakan library (nlohmann/json).
+ *       - Format response: {"prediction": 0, "probabilities": [0.9, 0.05, 0.05]}.
+ *       - Handle concurrent connections dengan thread per request.
  *
- * Exercise 3: Implement request queue dengan thread pool:
- *             - N worker threads process requests
- *             - Thread-safe queue untuk incoming requests
- *             - Benchmark throughput vs number of threads
+ * ⭐⭐ Exercise 2 — EXPERT:
+ *     Implement model versioning:
+ *       - Support loading multiple model versions
+ *       - A/B testing: route percentage traffic ke model baru
+ *       - Fallback: jika model baru gagal, gunakan model lama
  *
- * Exercise 4: Implement model warm-up:
- *             - Jalankan dummy inference saat startup
- *             - Measure cold start vs warm start latency
- *             - Ini penting di production karena first request
- *               selalu lebih lambat
+ *     💡 HINT:
+ *       - Version = string (v1, v2, etc).
+ *       - Traffic split = weighted random (80% v1, 20% v2).
+ *       - Fallback = try v2, catch exception, fallback to v1.
+ *       - Monitor accuracy per version.
+ *
+ * ⭐⭐⭐ Exercise 3 — EXPERT:
+ *     Implement request queue dengan thread pool:
+ *       - N worker threads process requests
+ *       - Thread-safe queue untuk incoming requests
+ *       - Benchmark throughput vs number of threads
+ *
+ *     💡 HINT:
+ *       - std::queue + std::mutex + std::condition_variable.
+ *       - Thread pool = N threads yang terus-menerus menunggu task.
+ *       - Producer = main thread push request ke queue.
+ *       - Consumer = worker thread pop dan process.
+ *       - Optimal N = jumlah CPU cores.
+ *
+ * ⭐⭐⭐ Exercise 4 — EXPERT:
+ *     Implement model warm-up:
+ *       - Jalankan dummy inference saat startup
+ *       - Measure cold start vs warm start latency
+ *       - Ini penting di production karena first request selalu lebih lambat
+ *
+ *     💡 HINT:
+ *       - Warm-up = 10-100 dummy inferences saat startup.
+ *       - Cache warming = prefetch model weights ke memory.
+ *       - Cold start = inference pertama setelah restart.
+ *       - Warm start = inference setelah warm-up.
  *
  * =============================================================================
- * CHALLENGE: Build COMPLETE end-to-end ML system:
- *            1. Data pipeline: baca CSV sensor data
- *            2. Preprocessing: normalize, split train/test
- *            3. Training: train model (di C)
- *            4. Export: save model ke binary format
- *            5. Inference server: load model, serve predictions
- *            6. Monitoring: track accuracy, latency, drift
- *            7. CLI tool: interact dengan server
+ * 🏆 CHALLENGE (EXPERT):
+ *     Build COMPLETE end-to-end ML system:
+ *       1. Data pipeline: baca CSV sensor data
+ *       2. Preprocessing: normalize, split train/test
+ *       3. Training: train model (di C)
+ *       4. Export: save model ke binary format
+ *       5. Inference server: load model, serve predictions
+ *       6. Monitoring: track accuracy, latency, drift
+ *       7. CLI tool: interact dengan server
  *
- *            Ini adalah capstone project yang menggabungkan
- *            SEMUA yang kamu pelajari dari Fase 0 sampai 8!
+ *     💡 HINT:
+ *       - Data pipeline = baca CSV, parsing, cleaning.
+ *       - Preprocessing = normalisasi, handling missing values.
+ *       - Training = gunakan code dari Fase 4-6.
+ *       - Export = serialize weights ke binary file.
+ *       - Server = accept requests, run inference, return response.
+ *       - Monitoring = log metrics ke file, visualize dengan script.
+ *       - CLI = curl-like tool untuk kirim request ke server.
+ *       - Ini adalah capstone project yang menggabungkan SEMUA!
  * =============================================================================
  */

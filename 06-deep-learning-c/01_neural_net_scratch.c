@@ -3,21 +3,41 @@
  * FASE 6 — MODUL 1: NEURAL NETWORK DARI NOL DI C
  * =============================================================================
  *
- * Ini adalah INTI dari deep learning.
- * Kita akan build neural network LENGKAP dari nol:
- * - Forward pass
- * - Backpropagation
- * - Weight updates (SGD, Adam)
- * - Training loop
+ * 🎯 TUJUAN: Build neural network LENGKAP dari nol di C:
+ *            forward pass, backpropagation, weight updates, training loop.
  *
- * Di Python: model = nn.Sequential(nn.Linear(4, 16), nn.ReLU(), ...)
- * Di C: kita implement SETIAP byte dari itu.
+ * 📋 DAFTAR ISI:
+ *   Bagian 1: Activation Functions .................... [~baris 60]
+ *   Bagian 2: Dense Layer ............................. [~baris 120]
+ *   Bagian 3: Neural Network Architecture ............. [~baris 220]
+ *   Bagian 4: Training Loop ........................... [~baris 280]
+ *   Exercise & Challenge .............................. [~baris 380]
  *
- * Setelah modul ini, kamu akan BENAR-BENAR paham apa yang
- * PyTorch/TensorFlow lakukan di balik layar.
+ * ⏱️  ESTIMASI WAKTU: 90–120 menit
+ *
+ * 🧠 ANALOGI UTAMA:
+ *   - Neuron        = "unit pemroses" yang menerima input, hitung weighted sum,
+ *                     lalu aplikasikan activation function
+ *   - Layer         = "lapisan" neuron yang bekerja paralel
+ *   - Forward pass  = "menebak" → input → network → output
+ *   - Backprop      = "belajar dari kesalahan" → hitung gradient dari loss
+ *   - Weight update = "memperbaiki" → adjust weights untuk mengurangi loss
+ *
+ *   Analogi Teknik Elektro:
+ *   - Neuron = op-amp dengan non-linear transfer function
+ *   - Layer  = cascaded filter stages
+ *   - Backprop = feedback control system (error → correction)
+ *
+ * 💡 SETELAH MODUL INI:
+ *   Kamu akan BENAR-BENAR paham apa yang PyTorch/TensorFlow lakukan
+ *   di balik layar.
  *
  * COMPILE:
- * gcc -Wall -Wextra -std=c11 -O2 -o neural_net 01_neural_net_scratch.c -lm
+ *   gcc -Wall -Wextra -std=c11 -O2 -o neural_net 01_neural_net_scratch.c -lm
+ *   ./neural_net
+ *
+ * CHECK MEMORY:
+ *   valgrind --leak-check=full ./neural_net
  *
  * =============================================================================
  */
@@ -34,10 +54,18 @@
 #endif
 
 /* =========================================================================
- * BAGIAN 1: Activation Functions & Their Derivatives
+ * [Bagian 1 dari 4] ACTIVATION FUNCTIONS & THEIR DERIVATIVES
  * =========================================================================
- * Backpropagation MEMERLUKAN derivative dari setiap activation function.
- * Chain rule: dL/dx = dL/dy * dy/dx dimana y = activation(x)
+ *
+ * 🔄 BACKPROPAGATION MEMERLUKAN derivative dari setiap activation.
+ *   Chain rule: dL/dx = dL/dy * dy/dx  dimana y = activation(x)
+ *
+ *   Activation    Forward              Backward
+ *   ----------    -------              --------
+ *   ReLU          max(0, x)            x > 0 ? 1 : 0
+ *   Sigmoid       1/(1+e^-x)           f(x) * (1 - f(x))
+ *   Tanh          tanh(x)              1 - tanh(x)^2
+ *   Softmax       e^x_i / Σ e^x_j      (combined dengan CE loss)
  */
 
 typedef enum {
@@ -58,7 +86,7 @@ float sigmoid_forward(float x) {
     return ez / (1.0f + ez);
 }
 float sigmoid_backward(float output) {
-    return output * (1.0f - output);  /* Note: input = output of sigmoid */
+    return output * (1.0f - output);
 }
 
 /* Tanh: f'(x) = 1 - tanh(x)^2 */
@@ -66,26 +94,32 @@ float tanh_forward(float x) { return tanhf(x); }
 float tanh_backward(float output) { return 1.0f - output * output; }
 
 /* =========================================================================
- * BAGIAN 2: Dense (Fully Connected) Layer
+ * [Bagian 2 dari 4] DENSE (FULLY CONNECTED) LAYER
  * =========================================================================
- * y = W * x + b
  *
- * Dimensions:
- * - x: (input_size,)
- * - W: (output_size, input_size)  -- setiap baris = weights untuk 1 neuron
- * - b: (output_size,)
- * - y: (output_size,)
+ * 🔄 MODEL:
+ *   y = W * x + b
+ *
+ *   Dimensions:
+ *   - x: (input_size,)
+ *   - W: (output_size, input_size)
+ *   - b: (output_size,)
+ *   - y: (output_size,)
+ *
+ *   Analogi: Dense layer = "panel kontrol".
+ *   Setiap output neuron menerima input dari SEMUA input neuron,
+ *   dengan weights yang berbeda.
  */
 
 typedef struct {
-    float *weights;     /* [output_size x input_size] */
-    float *biases;      /* [output_size] */
-    float *input;       /* Cache untuk backprop */
-    float *output;      /* Output sebelum activation */
-    float *activated;   /* Output setelah activation */
-    float *grad_weights; /* Gradient untuk weights */
-    float *grad_biases;  /* Gradient untuk biases */
-    float *grad_input;   /* Gradient propagated ke layer sebelumnya */
+    float *weights;
+    float *biases;
+    float *input;
+    float *output;
+    float *activated;
+    float *grad_weights;
+    float *grad_biases;
+    float *grad_input;
     int input_size;
     int output_size;
     ActivationType activation;
@@ -125,7 +159,6 @@ void layer_free(DenseLayer *l) {
 
 /* Forward pass */
 void layer_forward(DenseLayer *l, const float *input) {
-    /* Cache input untuk backprop */
     memcpy(l->input, input, l->input_size * sizeof(float));
 
     /* y = W * x + b */
@@ -139,7 +172,6 @@ void layer_forward(DenseLayer *l, const float *input) {
 
     /* Apply activation */
     if (l->activation == ACT_SOFTMAX) {
-        /* Softmax: stable version */
         float max_val = l->output[0];
         for (int i = 1; i < l->output_size; i++)
             if (l->output[i] > max_val) max_val = l->output[i];
@@ -165,11 +197,9 @@ void layer_forward(DenseLayer *l, const float *input) {
 
 /* Backward pass */
 void layer_backward(DenseLayer *l, const float *grad_output) {
-    /* Step 1: Gradient through activation */
     float *grad_pre_activation = (float *)malloc(l->output_size * sizeof(float));
 
     if (l->activation == ACT_SOFTMAX) {
-        /* Untuk softmax + cross-entropy, gradient sudah dikombinasikan */
         memcpy(grad_pre_activation, grad_output,
                l->output_size * sizeof(float));
     } else {
@@ -185,7 +215,7 @@ void layer_backward(DenseLayer *l, const float *grad_output) {
         }
     }
 
-    /* Step 2: Gradient for weights: dL/dW = grad_pre_act * input^T */
+    /* Gradient for weights: dL/dW = grad_pre_act * input^T */
     for (int i = 0; i < l->output_size; i++) {
         for (int j = 0; j < l->input_size; j++) {
             l->grad_weights[i * l->input_size + j] =
@@ -194,7 +224,7 @@ void layer_backward(DenseLayer *l, const float *grad_output) {
         l->grad_biases[i] = grad_pre_activation[i];
     }
 
-    /* Step 3: Gradient for input: dL/dx = W^T * grad_pre_act */
+    /* Gradient for input: dL/dx = W^T * grad_pre_act */
     for (int j = 0; j < l->input_size; j++) {
         float sum = 0.0f;
         for (int i = 0; i < l->output_size; i++) {
@@ -207,8 +237,15 @@ void layer_backward(DenseLayer *l, const float *grad_output) {
 }
 
 /* =========================================================================
- * BAGIAN 3: Neural Network (Multi-layer)
+ * [Bagian 3 dari 4] NEURAL NETWORK ARCHITECTURE
  * =========================================================================
+ *
+ * 🔄 MULTI-LAYER NETWORK:
+ *   Input → Layer 1 → Layer 2 → ... → Output
+ *
+ *   Forward:  propagasi input dari layer 1 ke output
+ *   Backward: propagasi gradient dari output ke layer 1
+ *   Update:   adjust weights berdasarkan gradient
  */
 
 #define MAX_LAYERS 10
@@ -247,7 +284,7 @@ const float *nn_forward(NeuralNetwork *nn, const float *input) {
     return nn->layers[nn->n_layers - 1].activated;
 }
 
-/* Cross-entropy loss (for classification) */
+/* Cross-entropy loss */
 float cross_entropy_loss(const float *probs, int true_label, int n_classes) {
     (void)n_classes;
     float p = probs[true_label];
@@ -261,7 +298,7 @@ void softmax_ce_gradient(float *grad, const float *probs, int true_label,
     for (int i = 0; i < n_classes; i++) {
         grad[i] = probs[i];
     }
-    grad[true_label] -= 1.0f;  /* dL/dz_i = p_i - (1 if i==y else 0) */
+    grad[true_label] -= 1.0f;
 }
 
 /* Backward pass through all layers */
@@ -289,16 +326,23 @@ void nn_update_sgd(NeuralNetwork *nn, float learning_rate) {
 }
 
 /* =========================================================================
- * BAGIAN 4: Training Loop
+ * [Bagian 4 dari 4] TRAINING LOOP
  * =========================================================================
  */
 
 void demo_training(void) {
-    printf("=== Training Neural Network ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 4: Training Neural Network                       ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     srand(42);
 
-    /* Generate XOR-like dataset (non-linear, requires hidden layer) */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Generate XOR-like dataset
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 1 — Generate XOR-like dataset (non-linear):\n\n");
+
     int n_samples = 200;
     int n_features = 2;
     int n_classes = 2;
@@ -310,22 +354,32 @@ void demo_training(void) {
         float x2 = (float)rand() / RAND_MAX * 2 - 1;
         X[i * 2] = x1;
         X[i * 2 + 1] = x2;
-        /* XOR-like: class 1 if x1*x2 < 0 */
         y[i] = (x1 * x2 < 0) ? 1 : 0;
     }
+    printf("  %d samples, class 1 if x1*x2 < 0\n\n", n_samples);
 
-    /* Network architecture: 2 -> 16 -> 8 -> 2 */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Create network
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Network Architecture: 2 -> 16 (ReLU) -> 8 (ReLU) -> 2 (Softmax)\n\n");
+
     int sizes[] = {2, 16, 8, 2};
     ActivationType acts[] = {ACT_RELU, ACT_RELU, ACT_SOFTMAX};
     NeuralNetwork nn = nn_create(sizes, acts, 3);
 
-    printf("Architecture: 2 -> 16 (ReLU) -> 8 (ReLU) -> 2 (Softmax)\n");
-    printf("Dataset: %d samples, XOR-like pattern\n\n", n_samples);
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Training loop
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 3 — Training (SGD, lr=0.01, 100 epochs):\n\n");
 
-    /* Training loop */
     int n_epochs = 100;
     float lr = 0.01f;
     float *grad = (float *)malloc(n_classes * sizeof(float));
+
+    printf("  %-8s %-12s %-12s\n", "Epoch", "Loss", "Accuracy");
+    printf("  %-8s %-12s %-12s\n", "-----", "----", "--------");
 
     for (int epoch = 0; epoch < n_epochs; epoch++) {
         float total_loss = 0.0f;
@@ -351,14 +405,18 @@ void demo_training(void) {
         }
 
         if (epoch < 5 || epoch % 10 == 0 || epoch == n_epochs - 1) {
-            printf("  Epoch %3d: loss=%.4f, accuracy=%.1f%%\n",
+            printf("  %-8d %-12.4f %-12.1f%%\n",
                    epoch, total_loss / n_samples,
                    100.0f * correct / n_samples);
         }
     }
 
-    /* Test predictions on grid */
-    printf("\nDecision boundary samples:\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 4: Test predictions
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("\nSTEP 4 — Test predictions:\n\n");
+
     float test[][2] = {
         {-0.8f, -0.8f}, {-0.8f, 0.8f}, {0.8f, -0.8f}, {0.8f, 0.8f},
         {0.0f, 0.0f}, {0.5f, 0.5f}, {-0.5f, 0.5f}
@@ -370,8 +428,36 @@ void demo_training(void) {
                test[i][0], test[i][1], pred, probs[0], probs[1]);
     }
 
+    printf("\n  💡 Key insight:\n");
+    printf("     - XOR problem = non-linear → butuh hidden layer.\n");
+    printf("     - Single layer (perceptron) TIDAK bisa solve XOR.\n");
+    printf("     - Hidden layer memungkinkan non-linear decision boundary.\n\n");
+
     free(X); free(y); free(grad);
     nn_free(&nn);
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Forward = hitung output layer demi layer.               │\n");
+    printf("│  • Backward = propagasi gradient dengan chain rule.        │\n");
+    printf("│  • SGD = update weights = w - lr * grad.                   │\n");
+    printf("│  • Hidden layer = non-linear transformations.              │\n");
+    printf("│  • Softmax + CE = output layer untuk classification.       │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Initialize weights = 0 → semua neuron belajar hal yang sama.\n");
+    printf("   2. Learning rate terlalu besar → loss NaN.\n");
+    printf("   3. Lupa activation → network jadi linear (bisa diganti 1 layer).\n");
+    printf("   4. Gradient check numerical vs analytical → pastikan match!\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Accuracy harus > 90%% setelah 100 epochs.\n\n");
 }
 
 /* =========================================================================
@@ -380,57 +466,103 @@ void demo_training(void) {
  */
 
 int main(void) {
-    printf("============================================================\n");
-    printf("  FASE 6 - MODUL 1: Neural Network dari Nol\n");
-    printf("============================================================\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║                                                            ║\n");
+    printf("║     FASE 6 — MODUL 1: Neural Network dari Nol             ║\n");
+    printf("║                                                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     demo_training();
 
-    printf("\n============================================================\n");
-    printf("  MODUL 1 SELESAI\n");
-    printf("============================================================\n");
-    printf("Next: 02_cnn.c\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  🎉 MODUL 1 SELESAI                                        ║\n");
+    printf("╠════════════════════════════════════════════════════════════╣\n");
+    printf("║  Next: 02_cnn.c                                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n");
 
     return 0;
 }
 
 /*
  * =============================================================================
- * EXERCISE
+ * 📝 EXERCISE
  * =============================================================================
  *
- * Exercise 1: Implement batch training (mini-batch gradient descent):
- *             - Accumulate gradients over batch_size samples
- *             - Average gradients dan update sekali per batch
- *             - Compare convergence vs online learning (batch=1)
+ * ⭐ Exercise 1 — MEDIUM:
+ *     Implement batch training (mini-batch gradient descent):
+ *       - Accumulate gradients over batch_size samples
+ *       - Average gradients dan update sekali per batch
+ *       - Compare convergence vs online learning (batch=1)
  *
- * Exercise 2: Implement Adam optimizer:
- *             Tambahkan m (first moment), v (second moment), dan
- *             t (timestep) ke setiap layer. Implement bias correction.
+ *     💡 HINT:
+ *       - batch_size = 32.
+ *       - Accumulate grad_weights += grad per sample.
+ *       - Update: w -= lr * (grad_weights / batch_size).
+ *       - Mini-batch = balance antara SGD dan batch GD.
  *
- * Exercise 3: Implement dropout regularization:
- *             - Selama training: randomly set neurons ke 0 dengan prob p
- *             - Selama inference: scale output dengan (1-p)
- *             - Compare training vs test accuracy dengan/tanpa dropout
+ * ⭐⭐ Exercise 2 — MEDIUM:
+ *     Implement Adam optimizer:
+ *       Tambahkan m (first moment), v (second moment), dan
+ *       t (timestep) ke setiap layer. Implement bias correction.
  *
- * Exercise 4: Implement gradient clipping:
- *             Jika ||gradient|| > max_norm, scale down:
- *             grad = grad * max_norm / ||grad||
- *             Ini mencegah exploding gradients.
+ *     💡 HINT:
+ *       - m = beta1 * m + (1-beta1) * grad.
+ *       - v = beta2 * v + (1-beta2) * grad^2.
+ *       - m_hat = m / (1 - beta1^t).
+ *       - v_hat = v / (1 - beta2^t).
+ *       - update = lr * m_hat / (sqrt(v_hat) + eps).
  *
- * Exercise 5: Implement numerical gradient checking:
- *             Perturb setiap weight, hitung finite difference gradient,
- *             bandingkan dengan backprop gradient.
- *             Ini HARUS dilakukan sebelum mempercayai backprop kamu.
+ * ⭐⭐⭐ Exercise 3 — HARD:
+ *     Implement dropout regularization:
+ *       - Selama training: randomly set neurons ke 0 dengan prob p
+ *       - Selama inference: scale output dengan (1-p)
+ *       - Compare training vs test accuracy dengan/tanpa dropout
+ *
+ *     💡 HINT:
+ *       - Mask = array of 0/1, generate per forward pass.
+ *       - During training: output *= mask / (1-p).
+ *       - During inference: no mask, but scale by (1-p).
+ *       - Dropout mencegah co-adaptation antar neuron.
+ *
+ * ⭐⭐⭐ Exercise 4 — HARD:
+ *     Implement gradient clipping:
+ *       Jika ||gradient|| > max_norm, scale down:
+ *       grad = grad * max_norm / ||grad||
+ *       Ini mencegah exploding gradients.
+ *
+ *     💡 HINT:
+ *       - norm = sqrt(sum(grad^2)).
+ *       - if norm > max_norm: grad *= max_norm / norm.
+ *       - max_norm biasanya 1.0 atau 5.0.
+ *       - Sangat penting untuk RNN/LSTM.
+ *
+ * ⭐⭐⭐ Exercise 5 — EXPERT:
+ *     Implement numerical gradient checking:
+ *       Perturb setiap weight, hitung finite difference gradient,
+ *       bandingkan dengan backprop gradient.
+ *       Ini HARUS dilakukan sebelum mempercayai backprop kamu.
+ *
+ *     💡 HINT:
+ *       - epsilon = 1e-5.
+ *       - f(x+eps) - f(x-eps) / (2*eps).
+ *       - Relative error = |analytical - numerical| / (|analytical| + |numerical|).
+ *       - Should be < 1e-7 untuk single precision.
  *
  * =============================================================================
- * CHALLENGE: Buat mini deep learning framework:
- *            - Layer registry (bisa add berbagai jenis layer)
- *            - Multiple loss functions (MSE, BCE, CE)
- *            - Multiple optimizers (SGD, Momentum, Adam)
- *            - Model save/load ke binary file
- *            - Training history tracking
- *            - Validation during training
- *            Ini framework kamu sendiri - seperti PyTorch versi mini!
+ * 🏆 CHALLENGE (EXPERT):
+ *     Buat mini deep learning framework:
+ *       - Layer registry (bisa add berbagai jenis layer)
+ *       - Multiple loss functions (MSE, BCE, CE)
+ *       - Multiple optimizers (SGD, Momentum, Adam)
+ *       - Model save/load ke binary file
+ *       - Training history tracking
+ *       - Validation during training
+ *       Ini framework kamu sendiri - seperti PyTorch versi mini!
+ *
+ *     💡 HINT:
+ *       - Gunakan function pointers untuk layer_forward/backward.
+ *       - Registry = array of layer structs.
+ *       - Optimizer = struct dengan state (m, v, t).
+ *       - Save/load = fwrite/fread weights dan biases.
  * =============================================================================
  */

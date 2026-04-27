@@ -3,17 +3,43 @@
  * FASE 2 — MODUL 2: DATA STRUCTURES UNTUK ML
  * =============================================================================
  *
- * Data structures yang paling sering digunakan di ML implementations:
- * - Dynamic Array (vector) - untuk dataset yang grow
- * - Hash Table - untuk vocabulary/tokenizer
- * - Linked List - untuk memory pool free list
- * - Priority Queue - untuk beam search, top-k
+ * 🎯 TUJUAN: Memahami dan implement data structures fundamental untuk ML
+ *            dari nol — karena di C tidak ada std::vector, std::map, dll.
  *
- * Kita implement semua dari nol karena pemahaman ini krusial
- * untuk optimize ML systems.
+ * 📋 DAFTAR ISI:
+ *   Bagian 1: Dynamic Array (Vector) ................... [~baris 70]
+ *   Bagian 2: Hash Table (Vocabulary) .................. [~baris 220]
+ *   Bagian 3: Priority Queue (Min-Heap) ................ [~baris 380]
+ *   Exercise & Challenge ............................... [~baris 530]
+ *
+ * ⏱️  ESTIMASI WAKTU: 60–90 menit
+ *
+ * 🧠 ANALOGI UTAMA:
+ *   - Dynamic Array = rak buku yang bisa dipanjangkan kalau penuh
+ *   - Hash Table    = indeks buku (kata kunci → nomor halaman)
+ *   - Min-Heap      = antrian prioritas (yang jaraknya paling dekat dilayani dulu)
+ *
+ *   Analogi Backend:
+ *   - Dynamic Array = auto-scaling server group (scale up when needed)
+ *   - Hash Table    = Redis/Memcached key-value store
+ *   - Priority Queue = task queue dengan priority (Redis Sorted Set)
+ *
+ *   Analogi Teknik Elektro:
+ *   - Dynamic Array = circular buffer dengan dynamic resize
+ *   - Hash Table    = content-addressable memory (CAM)
+ *   - Min-Heap      = priority encoder / comparator tree
+ *
+ * 🎯 KENAPA PENTING UNTUK ML?
+ *   - Dynamic Array: training loss history, batch buffer, metrics
+ *   - Hash Table:    vocabulary mapping, token counting, embeddings lookup
+ *   - Priority Queue: beam search (NLP), KNN top-k, sampling priority
  *
  * COMPILE:
- * gcc -Wall -Wextra -std=c11 -g -o data_struct 02_data_structures.c -lm
+ *   gcc -Wall -Wextra -std=c11 -g -o data_struct 02_data_structures.c -lm
+ *   ./data_struct
+ *
+ * CHECK MEMORY:
+ *   valgrind --leak-check=full ./data_struct
  *
  * =============================================================================
  */
@@ -26,15 +52,27 @@
 #include <stdbool.h>
 
 /* =========================================================================
- * BAGIAN 1: Dynamic Array (Vector)
+ * [Bagian 1 dari 3] DYNAMIC ARRAY (VECTOR)
  * =========================================================================
- * Seperti std::vector di C++ atau slice di Go.
- * Capacity doubles saat penuh (amortized O(1) append).
+ * Seperti std::vector di C++ atau list di Python — tapi dari nol.
  *
- * Di ML digunakan untuk:
- * - Menyimpan training samples yang jumlahnya belum diketahui
- * - Buffer untuk batch processing
- * - Accumulator untuk metrics
+ * 🔄 CARA KERJA:
+ *   - Alokasi awal: capacity = N (misal 4 atau 8)
+ *   - Kalau penuh: realloc dengan capacity * 2
+ *   - Amortized O(1) untuk push (seperti menabung di bank)
+ *
+ * 💡 KENAPA CAPACITY * 2?
+ *   Analisis matematis:
+ *     Total cost = n (copy elemen) + n/2 + n/4 + n/8 + ... < 2n
+ *     Amortized per operasi = O(1)
+ *
+ *   Analogi: Kamu sewa ruangan. Kalau penuh, pindah ke ruangan 2x lebih besar.
+ *   Biaya pindah = mahal, tapi jarang terjadi. Rata-rata tetap murah.
+ *
+ * 🎯 DI ML:
+ *   - Menyimpan training losses per epoch (jumlah epoch tidak diketahui awal)
+ *   - Buffer untuk batch processing
+ *   - Accumulator untuk metrics (accuracy, precision, dll)
  */
 
 typedef struct {
@@ -94,44 +132,119 @@ void vec_free(FloatVector *v) {
 }
 
 void demo_dynamic_array(void) {
-    printf("=== BAGIAN 1: Dynamic Array ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 1 dari 3: Dynamic Array (Vector)                  ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Buat vector dengan capacity awal kecil
+     * ═══════════════════════════════════════════════════════════════════════ */
+    printf("STEP 1 — Buat vector (capacity awal = 4):\n\n");
 
     FloatVector losses = vec_create(4);
+    printf("  FloatVector losses = vec_create(4);\n");
+    printf("  Initial capacity: %d\n\n", losses.capacity);
 
-    /* Simulasi training loop - collect loss setiap epoch */
-    printf("Simulating training losses:\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Simulasi training loop — collect loss setiap epoch
+     * ═══════════════════════════════════════════════════════════════════════
+     *   Setiap kali size == capacity, vector auto-resize (capacity *= 2).
+     *   Perhatikan capacity naik: 4 → 8 → 16 → 32.
+     */
+    printf("STEP 2 — Simulasi training loop (20 epochs):\n\n");
+
     float loss = 2.5f;
+    printf("  %-8s %-12s %-8s %-10s\n", "Epoch", "Loss", "Size", "Capacity");
+    printf("  %-8s %-12s %-8s %-10s\n", "-----", "----", "----", "--------");
+
     for (int epoch = 0; epoch < 20; epoch++) {
         loss *= 0.85f;  /* Loss decreasing */
         loss += ((float)rand() / RAND_MAX - 0.5f) * 0.1f;  /* Noise */
         vec_push(&losses, loss);
-        printf("  Epoch %2d: loss=%.4f (size=%d, capacity=%d)\n",
-               epoch, loss, losses.size, losses.capacity);
+
+        printf("  %-8d %-12.4f %-8d %-10d", epoch, loss, losses.size, losses.capacity);
+
+        /* Tandai saat resize terjadi */
+        if (losses.size == losses.capacity / 2 + 1 && losses.capacity > 4) {
+            printf("  ← resize!");
+        }
+        printf("\n");
     }
 
-    /* Hitung average dari 5 terakhir */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Analisis — hitung rata-rata loss 5 epoch terakhir
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("\nSTEP 3 — Analisis metric dari vector:\n\n");
+
     float sum = 0.0f;
     int last_n = 5;
     for (int i = losses.size - last_n; i < losses.size; i++) {
         sum += vec_get(&losses, i);
     }
-    printf("\nAverage last %d losses: %.4f\n", last_n, sum / last_n);
+    printf("  Average loss (last %d epochs): %.4f\n", last_n, sum / last_n);
+    printf("  Total epochs recorded: %d\n", losses.size);
+    printf("  Final capacity: %d (%.1f%% utilized)\n\n",
+           losses.capacity, 100.0f * losses.size / losses.capacity);
 
     vec_free(&losses);
-    printf("\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 1
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Dynamic array = array yang bisa tumbuh secara otomatis. │\n");
+    printf("│  • Capacity doubles saat penuh → amortized O(1) append.    │\n");
+    printf("│  • Size = elemen terisi; Capacity = ruang tersedia.        │\n");
+    printf("│  • realloc() = pindahkan data ke lokasi baru yang lebih    │\n");
+    printf("│    besar. Pointer lama menjadi INVALID setelah realloc!    │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Simpan pointer ke v->data sebelum push, lalu push →\n");
+    printf("      pointer lama mungkin invalid karena realloc!\n");
+    printf("   2. vec_get dengan index negatif atau >= size → crash.\n");
+    printf("   3. Lupa vec_free → memory leak (terutama vector besar).\n");
+    printf("   4. Capacity terlalu kecil → resize terlalu sering (overhead).\n");
+    printf("   5. Capacity terlalu besar → memory terbuang.\n\n");
+
+    printf("🐛 DEBUG TIP: Kalau data di vector tiba-tiba berubah setelah push,\n");
+    printf("   cek apakah ada pointer lama ke v->data yang tidak di-update.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Pastikan capacity naik 4 → 8 → 16 → 32.\n");
+    printf("   Kalau tidak, ada yang salah dengan vec_push!\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 2: Hash Table
+ * [Bagian 2 dari 3] HASH TABLE (VOCABULARY)
  * =========================================================================
  * Hash table adalah KRUSIAL untuk ML, terutama NLP:
- * - Vocabulary mapping: "hello" -> 42 (word to index)
- * - Token counting: hitung frekuensi setiap kata
- * - Feature hashing: convert categorical features
- * - Lookup table: embeddings
+ *   - Vocabulary mapping: "hello" → 42 (word to index)
+ *   - Token counting: hitung frekuensi setiap kata
+ *   - Feature hashing: convert categorical features ke numerik
+ *   - Embedding lookup: index → vector embedding
  *
- * Implementasi: Open addressing dengan linear probing.
- * (Lebih cache-friendly dari chaining untuk dataset ML)
+ * 🔄 CARA KERJA OPEN ADDRESSING:
+ *   1. Hitung hash dari key → index awal
+ *   2. Kalau slot sudah terisi (collision), cek slot berikutnya (probe)
+ *   3. Ulangi sampai ketemu slot kosong atau key yang sama
+ *
+ *   Visualisasi Hash Table (capacity = 8):
+ *   ┌─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┐
+ *   │ PAD │ UNK │ BOS │ EOS │ the │ cat │ sat │ on  │
+ *   │  0  │  1  │  2  │  3  │  4  │  5  │  6  │  7  │
+ *   └─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┘
+ *
+ *   Kalau "mat" hash ke index 5 (collision dengan "cat"):
+ *   → cek index 6, 7, 0, ... sampai ketemu slot kosong.
+ *
+ * 💡 KENAPA OPEN ADDRESSING?
+ *   Lebih cache-friendly dari chaining (linked list) karena
+ *   semua data contiguous di array — penting untuk speed di ML.
  */
 
 #define HASH_EMPTY    0
@@ -150,7 +263,7 @@ typedef struct {
     int size;
 } HashMap;
 
-/* Simple hash function (FNV-1a) */
+/* FNV-1a hash function — cepat dan distribusi bagus */
 unsigned int hash_string(const char *str, int capacity) {
     unsigned int hash = 2166136261u;
     while (*str) {
@@ -169,12 +282,12 @@ HashMap hashmap_create(int capacity) {
 }
 
 void hashmap_put(HashMap *hm, const char *key, int value) {
-    /* Resize jika load factor > 0.7 */
+    /* Resize jika load factor > 0.7 (mencegah terlalu banyak collision) */
     if ((float)hm->size / hm->capacity > 0.7f) {
         int new_cap = hm->capacity * 2;
         HashEntry *new_entries = (HashEntry *)calloc(new_cap, sizeof(HashEntry));
 
-        /* Rehash semua entries */
+        /* Rehash semua entries ke array baru */
         for (int i = 0; i < hm->capacity; i++) {
             if (hm->entries[i].state == HASH_OCCUPIED) {
                 unsigned int idx = hash_string(hm->entries[i].key, new_cap);
@@ -199,8 +312,8 @@ void hashmap_put(HashMap *hm, const char *key, int value) {
         idx = (idx + 1) % hm->capacity;
     }
 
-    /* Insert new */
-    hm->entries[idx].key = strdup(key);
+    /* Insert new entry */
+    hm->entries[idx].key = strdup(key);  /* strdup = malloc + strcpy */
     hm->entries[idx].value = value;
     hm->entries[idx].state = HASH_OCCUPIED;
     hm->size++;
@@ -235,12 +348,17 @@ void hashmap_free(HashMap *hm) {
 }
 
 void demo_hash_table(void) {
-    printf("=== BAGIAN 2: Hash Table (Vocabulary) ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 2 dari 3: Hash Table (Vocabulary Mapping)         ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* Simulasi tokenizer vocabulary */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Buat hash table dan isi dengan vocabulary
+     * ═══════════════════════════════════════════════════════════════════════ */
+    printf("STEP 1 — Build vocabulary (token → index):\n\n");
+
     HashMap vocab = hashmap_create(16);
 
-    /* Build vocabulary */
     const char *words[] = {
         "<PAD>", "<UNK>", "<BOS>", "<EOS>",
         "the", "cat", "sat", "on", "mat",
@@ -253,42 +371,108 @@ void demo_hash_table(void) {
         hashmap_put(&vocab, words[i], i);
     }
 
-    printf("Vocabulary size: %d\n", vocab.size);
-    printf("Hash table capacity: %d\n", vocab.capacity);
-    printf("Load factor: %.2f\n\n", (float)vocab.size / vocab.capacity);
+    printf("  Vocabulary size: %d\n", vocab.size);
+    printf("  Hash table capacity: %d\n", vocab.capacity);
+    printf("  Load factor: %.2f (resize kalau > 0.7)\n\n",
+           (float)vocab.size / vocab.capacity);
 
-    /* Tokenize sebuah kalimat */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Tokenize sebuah kalimat
+     * ═══════════════════════════════════════════════════════════════════════
+     *   "the cat sat on the mat" → [4, 5, 6, 7, 4, 8]
+     */
+    printf("STEP 2 — Tokenize kalimat:\n\n");
+
     const char *sentence[] = {"the", "cat", "sat", "on", "the", "mat"};
     int tokens[6];
 
-    printf("Tokenizing: \"the cat sat on the mat\"\n");
-    printf("Tokens: [");
+    printf("  Input:  \"the cat sat on the mat\"\n");
+    printf("  Output: [");
     for (int i = 0; i < 6; i++) {
         tokens[i] = hashmap_get(&vocab, sentence[i], 1);  /* 1 = <UNK> */
         printf("%d", tokens[i]);
         if (i < 5) printf(", ");
     }
-    printf("]\n");
+    printf("]\n\n");
 
-    /* Cek unknown word */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Handle unknown word
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 3 — Handle unknown word:\n\n");
+
     int unk_token = hashmap_get(&vocab, "elephant", 1);
-    printf("\"elephant\" -> %d (UNK)\n\n", unk_token);
+    printf("  Input:  \"elephant\"\n");
+    printf("  Output: %d → <UNK> (unknown word)\n\n", unk_token);
 
     hashmap_free(&vocab);
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 2
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Hash table = mapping key → value dengan O(1) average.   │\n");
+    printf("│  • Collision = dua key hash ke index sama.                 │\n");
+    printf("│  • Open addressing = cek slot berikutnya saat collision.   │\n");
+    printf("│  • Load factor = size / capacity. Resize kalau > 0.7.      │\n");
+    printf("│  • strdup() = malloc + strcpy. Jangan lupa free key-nya!   │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. Lupa free key (strdup) → memory leak per entry.\n");
+    printf("   2. Load factor terlalu tinggi → banyak collision → O(n).\n");
+    printf("   3. Hash function buruk → semua key ke index sama → O(n).\n");
+    printf("   4. Resize tanpa rehash → data tidak ditemukan setelah resize.\n\n");
+
+    printf("🐛 DEBUG TIP: Kalau hash table lambat (bukan O(1)),\n");
+    printf("   cek load factor dan distribusi hash.\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Pastikan capacity melebihi size (resize terjadi).\n");
+    printf("   Kalau capacity == size, load factor = 1.0 → banyak collision!\n\n");
 }
 
 /* =========================================================================
- * BAGIAN 3: Priority Queue (Min-Heap)
+ * [Bagian 3 dari 3] PRIORITY QUEUE (MIN-HEAP)
  * =========================================================================
- * Di ML digunakan untuk:
- * - Beam search (NLP/seq2seq) - keep top-k candidates
- * - KNN - find k nearest neighbors
- * - Training scheduler - process samples by priority
+ * Priority queue = struktur data yang selalu mengeluarkan elemen
+ * dengan prioritas TERTINGGI (atau TERENDAH) terlebih dahulu.
+ *
+ * 🔄 CARA KERJA MIN-HEAP:
+ *   - Representasi: array yang disusun sebagai binary tree
+ *   - Parent(i) = (i - 1) / 2
+ *   - Left(i)   = 2 * i + 1
+ *   - Right(i)  = 2 * i + 2
+ *   - Property: parent lebih kecil dari children (min-heap)
+ *
+ *   Visualisasi Min-Heap (array representation):
+ *
+ *   Index:    0     1     2     3     4     5     6
+ *   Value:   0.5   1.3   1.9   3.7   2.1   4.5   5.2
+ *
+ *   Tree view:
+ *              0.5           ← root (minimum)
+ *            /     \
+ *          1.3      1.9
+ *         /   \    /   \
+ *       3.7   2.1 4.5  5.2
+ *
+ *   Operasi:
+ *   - push: tambahkan di akhir, lalu "bubble up"
+ *   - pop:  ambil root, pindahkan last ke root, lalu "bubble down"
+ *
+ * 🎯 DI ML:
+ *   - KNN: cari k neighbors terdekat
+ *   - Beam search: keep top-k candidates di NLP
+ *   - Priority sampling: process high-loss samples first
  */
 
 typedef struct {
-    float priority;
-    int data;
+    float priority;  /* Key untuk ordering (misal: distance, loss, probability) */
+    int data;        /* Payload (misal: label, index, token) */
 } HeapItem;
 
 typedef struct {
@@ -311,18 +495,19 @@ void heap_swap(HeapItem *a, HeapItem *b) {
     *b = temp;
 }
 
+/* Push: tambahkan item, lalu bubble up ke posisi yang benar */
 void heap_push(MinHeap *h, float priority, int data) {
     if (h->size >= h->capacity) {
         h->capacity *= 2;
         h->items = (HeapItem *)realloc(h->items, h->capacity * sizeof(HeapItem));
     }
 
-    /* Insert di akhir */
+    /* Insert di akhir array */
     int i = h->size++;
     h->items[i].priority = priority;
     h->items[i].data = data;
 
-    /* Bubble up */
+    /* Bubble up: tukar dengan parent selama lebih kecil */
     while (i > 0) {
         int parent = (i - 1) / 2;
         if (h->items[i].priority < h->items[parent].priority) {
@@ -334,16 +519,19 @@ void heap_push(MinHeap *h, float priority, int data) {
     }
 }
 
+/* Pop: ambil minimum, lalu bubble down untuk restore property */
 HeapItem heap_pop(MinHeap *h) {
     if (h->size == 0) {
         fprintf(stderr, "ERROR: heap_pop dari heap kosong\n");
         exit(EXIT_FAILURE);
     }
 
-    HeapItem min = h->items[0];
+    HeapItem min = h->items[0];  /* Root = minimum */
+
+    /* Pindahkan elemen terakhir ke root */
     h->items[0] = h->items[--h->size];
 
-    /* Bubble down */
+    /* Bubble down: tukar dengan child terkecil */
     int i = 0;
     while (1) {
         int left = 2 * i + 1;
@@ -374,38 +562,98 @@ void heap_free(MinHeap *h) {
 }
 
 void demo_priority_queue(void) {
-    printf("=== BAGIAN 3: Priority Queue (KNN demo) ===\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  BAGIAN 3 dari 3: Priority Queue (Min-Heap)               ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
-    /* Simulasi KNN: cari 3 neighbors terdekat */
-    printf("Simulating K-Nearest Neighbors (K=3)\n\n");
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 1: Simulasi KNN — cari 3 neighbors terdekat
+     * ═══════════════════════════════════════════════════════════════════════
+     *   Query point vs 10 data points. Distance lebih kecil = lebih dekat.
+     */
+    printf("STEP 1 — Simulasi K-Nearest Neighbors (K=3):\n\n");
 
     /* Dummy distances dari query point ke semua data points */
     float distances[] = {5.2f, 1.3f, 3.7f, 0.8f, 2.1f, 4.5f, 1.9f, 6.0f, 0.5f, 3.2f};
     int labels[]      = {  0,    1,    0,    1,    1,    0,    1,    0,    1,    0};
     int n = 10;
 
-    MinHeap heap = heap_create(n);
+    printf("  Data points (distance → label):\n");
+    printf("  ");
+    for (int i = 0; i < n; i++) {
+        printf("[%.1f→%d] ", distances[i], labels[i]);
+    }
+    printf("\n\n");
 
-    /* Push semua distances */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 2: Push semua distances ke min-heap
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 2 — Build min-heap dari distances:\n\n");
+
+    MinHeap heap = heap_create(n);
     for (int i = 0; i < n; i++) {
         heap_push(&heap, distances[i], labels[i]);
     }
+    printf("  Heap built: %d elements\n\n", heap.size);
 
-    /* Pop k nearest */
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 3: Pop k=3 nearest neighbors dan vote
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 3 — Pop K=3 nearest neighbors:\n\n");
+
     int k = 3;
     int votes[2] = {0, 0};
-    printf("K=%d Nearest Neighbors:\n", k);
+    printf("  %-15s %-10s %-10s\n", "Rank", "Distance", "Label");
+    printf("  %-15s %-10s %-10s\n", "----", "--------", "-----");
     for (int i = 0; i < k; i++) {
         HeapItem item = heap_pop(&heap);
-        printf("  Distance=%.1f, Label=%d\n", item.priority, item.data);
+        printf("  %-15d %-10.1f %-10d\n", i + 1, item.priority, item.data);
         votes[item.data]++;
     }
 
+    printf("\n");
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * STEP 4: Voting — prediksi kelas mayoritas
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("STEP 4 — Voting (majority vote):\n\n");
+
+    printf("  Votes: class 0 = %d, class 1 = %d\n", votes[0], votes[1]);
     int prediction = votes[0] > votes[1] ? 0 : 1;
-    printf("\nVotes: class 0 = %d, class 1 = %d\n", votes[0], votes[1]);
-    printf("Prediction: class %d\n\n", prediction);
+    printf("  Prediction: class %d\n\n", prediction);
 
     heap_free(&heap);
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * 📌 SUMMARY BAGIAN 3
+     * ═══════════════════════════════════════════════════════════════════════
+     */
+    printf("┌────────────────────────────────────────────────────────────┐\n");
+    printf("│  📌 SUMMARY                                                │\n");
+    printf("│  • Min-Heap = binary tree di mana parent < children.       │\n");
+    printf("│  • Representasi array: parent(i)=(i-1)/2, left=2i+1.      │\n");
+    printf("│  • push = O(log n): insert di akhir, bubble up.            │\n");
+    printf("│  • pop  = O(log n): ambil root, bubble down.               │\n");
+    printf("│  • peek = O(1): lihat root tanpa menghapus.                │\n");
+    printf("│  • Di ML: KNN top-k, beam search, priority sampling.       │\n");
+    printf("└────────────────────────────────────────────────────────────┘\n\n");
+
+    /* ⚠️ COMMON PITFALLS */
+    printf("⚠️  COMMON PITFALLS:\n");
+    printf("   1. heap_pop dari heap kosong → crash.\n");
+    printf("   2. Lupa heap_free → memory leak.\n");
+    printf("   3. Salah implement bubble up/down → heap property rusak.\n");
+    printf("   4. Menggunakan array yang tidak contiguous (harus flat array).\n\n");
+
+    printf("🐛 DEBUG TIP: Verifikasi heap property setelah push/pop:\n");
+    printf("   for (i=1; i<size; i++) assert(heap[i] >= heap[(i-1)/2]);\n\n");
+
+    /* ⏸️ CHECKPOINT */
+    printf("⏸️  CHECKPOINT: Pastikan 3 neighbors terdekat adalah:\n");
+    printf("   distance 0.5, 0.8, 1.3 (terurut dari terkecil).\n\n");
 }
 
 /* =========================================================================
@@ -414,9 +662,11 @@ void demo_priority_queue(void) {
  */
 
 int main(void) {
-    printf("============================================================\n");
-    printf("  FASE 2 - MODUL 2: Data Structures untuk ML\n");
-    printf("============================================================\n\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║                                                            ║\n");
+    printf("║     FASE 2 — MODUL 2: Data Structures untuk ML            ║\n");
+    printf("║                                                            ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n\n");
 
     srand(42);
 
@@ -424,40 +674,78 @@ int main(void) {
     demo_hash_table();
     demo_priority_queue();
 
-    printf("============================================================\n");
-    printf("  MODUL 2 SELESAI\n");
-    printf("============================================================\n");
-    printf("Next: ../03-matematika-ml/01_linear_algebra.c\n");
+    printf("╔════════════════════════════════════════════════════════════╗\n");
+    printf("║  🎉 MODUL 2 SELESAI                                        ║\n");
+    printf("╠════════════════════════════════════════════════════════════╣\n");
+    printf("║  Next: ../03-matematika-ml/01_linear_algebra.c             ║\n");
+    printf("╚════════════════════════════════════════════════════════════╝\n");
 
     return 0;
 }
 
 /*
  * =============================================================================
- * EXERCISE
+ * 📝 EXERCISE
  * =============================================================================
  *
- * Exercise 1: Implement fungsi vec_sort() menggunakan quicksort.
- *             Gunakan function pointer untuk custom comparator.
+ * ⭐ Exercise 1 — MEDIUM:
+ *     Implement fungsi vec_sort() menggunakan quicksort.
+ *     Gunakan function pointer untuk custom comparator.
  *
- * Exercise 2: Implement MaxHeap (bukan MinHeap).
- *             Gunakan MaxHeap untuk implement "top-K" yang efisien:
- *             dari 1 juta elemen, cari 10 terbesar dengan O(n log k).
+ *     💡 HINT:
+ *       - qsort() dari <stdlib.h> bisa dipakai langsung.
+ *       - Atau tulis quicksort sendiri: pivot, partition, recurse.
+ *       - Comparator: int cmp(const void *a, const void *b).
  *
- * Exercise 3: Tambahkan hashmap_delete() dan hashmap_iterate()
- *             ke hash table implementation.
+ * ⭐⭐ Exercise 2 — MEDIUM:
+ *     Implement MaxHeap (bukan MinHeap).
+ *     Gunakan MaxHeap untuk implement "top-K" yang efisien:
+ *     dari 1 juta elemen, cari 10 terbesar dengan O(n log k).
  *
- * Exercise 4: Implement Trie data structure untuk prefix matching.
- *             Di NLP, ini berguna untuk autocomplete dan subword tokenization.
+ *     💡 HINT:
+ *       - MaxHeap: parent > children (reverse comparator).
+ *       - Top-K: maintain heap berukuran K. Kalau elemen baru > root,
+ *         replace root dan heapify.
+ *       - Lebih efisien dari sort seluruh array (O(n log n)).
+ *
+ * ⭐⭐ Exercise 3 — HARD:
+ *     Tambahkan hashmap_delete() dan hashmap_iterate() ke hash table.
+ *
+ *     💡 HINT:
+ *       - Delete: tandai entry sebagai HASH_DELETED (bukan HASH_EMPTY).
+ *       - Kenapa DELETED bukan EMPTY? Karena probe chain bisa putus
+ *         kalau slot di-tandai EMPTY.
+ *       - Iterate: loop semua slot, print yang OCCUPIED.
+ *
+ * ⭐⭐⭐ Exercise 4 — HARD:
+ *     Implement Trie data structure untuk prefix matching.
+ *     Di NLP, ini berguna untuk autocomplete dan subword tokenization.
+ *
+ *     💡 HINT:
+ *       - TrieNode punya array of 26 pointers (a-z) + flag is_end_of_word.
+ *       - Insert: traverse/create nodes per karakter.
+ *       - Search: traverse nodes, return true kalau is_end_of_word.
+ *       - Prefix: traverse nodes, return true kalau path ada (meski bukan word).
  *
  * =============================================================================
- * CHALLENGE: Implement sebuah Byte-Pair Encoding (BPE) tokenizer
- *            menggunakan hash table dan priority queue.
- *            BPE adalah tokenizer yang digunakan oleh GPT.
- *            Steps:
- *            1. Mulai dari karakter individual
- *            2. Hitung frekuensi setiap pair yang berdekatan
- *            3. Merge pair paling frequent
- *            4. Ulangi sampai vocabulary size tercapai
+ * 🏆 CHALLENGE (EXPERT):
+ *     Implement Byte-Pair Encoding (BPE) tokenizer menggunakan hash table
+ *     dan priority queue. BPE adalah tokenizer yang digunakan oleh GPT.
+ *
+ *     Steps:
+ *       1. Mulai dari karakter individual
+ *       2. Hitung frekuensi setiap pair yang berdekatan
+ *       3. Merge pair paling frequent
+ *       4. Ulangi sampai vocabulary size tercapai
+ *
+ *     💡 HINT:
+ *       - Hash table: count frekuensi pair (string pair → count).
+ *       - Max-Heap: cari pair dengan frekuensi tertinggi.
+ *       - Replace pair dengan token baru di seluruh corpus.
+ *       - Update hash table dan heap setelah setiap merge.
+ *
+ *     📚 REFERENSI:
+ *       Baca paper "Neural Machine Translation of Rare Words with Subword
+ *       Units" (Sennrich et al., 2016) untuk detail algoritma BPE.
  * =============================================================================
  */
